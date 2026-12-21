@@ -1,6 +1,6 @@
 # Status
 
-Update this before ending any session (terminal, phone or cloud), then commit and push.
+Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
 ## Done
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
@@ -17,7 +17,11 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 - Deploy: every push to `main` → CI tests → images to GHCR → `deploy` job (GitHub OIDC → role `blinkut-gha-deploy` → SSM Run Command → `deploy/remote-deploy.sh`). Secrets in SSM Parameter Store `/blinkut/env` and `/blinkut/ghcr-token` (GHCR token expires in ~30 days).
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
+## Open PRs
+- docs/session-protocol: session protocol, branch → PR → verify → merge rules (awaiting Dhanvin's approval)
+
 ## In progress
+- Dhanvin (Tue morning): `V2__stock_and_reservation.sql` in inventory-service (ADR 0002 §1, §5, §7), on a `feat/` branch.
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
 
 ## Next
@@ -44,5 +48,7 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
 
 ## Learning notes
+Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
+
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.

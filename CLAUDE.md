@@ -2,51 +2,79 @@
 
 AccioJob Round 2 hackathon submission (Software Engineer, Backend). Brief: `docs/brief.md`. **Deadline: Sun 2026-12-27 23:59 IST.** AI tools are allowed; Dhanvin must be able to defend every decision in the walkthrough (consistency model, hardest race, broker choice, what breaks first at 10x).
 
-## Read first, every session (terminal, phone or cloud)
-1. `docs/STATUS.md`: what's done, what's in progress, what's next. Update it before ending any session and commit it.
-2. `docs/adr/`: the decisions. Don't contradict an accepted ADR; propose a new one instead.
+These rules apply to **every session**: the PC terminal, VS Code, and cloud sessions from the Claude app on the phone (claude.ai/code). They are not optional, and Dhanvin's explicit instruction in the current session is the only thing that overrides them.
 
-## How we work (pair mode)
-- **Dhanvin writes:** the inventory reservation logic (reserve/confirm/release, TTL sweeper; ADR 0002) and the checkout saga transitions (ADR 0003). Claude may give structure, interfaces, hints, tests and reviews for these, but must not write their implementation unless Dhanvin says `build mode` for that piece.
+## 1. Session protocol
+
+### 1a. Start of every session (before reading code or answering)
+1. `git fetch --prune && git checkout main && git pull --ff-only`. Work may have been merged from another device.
+2. Read `docs/STATUS.md` (done / in progress / next / open PRs / learning notes) and the ADRs in `docs/adr/` that the task touches.
+3. Check open work: `gh pr list` and the latest CI run on `main` (`gh run list --limit 3`). A red `main` is fixed before anything new starts.
+4. Tell Dhanvin in 2–3 lines: where things stand, what you're about to do, which branch you'll use. Then wait for a go if the task is unclear.
+
+### 1b. Cloud session: before the first edit (in addition to 1a)
+Cloud sessions run on a fresh copy of the repo with no access to Dhanvin's PC, AWS or secrets.
+1. Confirm you are on a **new branch** created from an up-to-date `main` (section 2), never on `main`.
+2. Check the toolchain: `java -version` (needs 21) and `./mvnw -B -q -DskipTests package`. If Maven can't download dependencies, stop and tell Dhanvin (environment network setting); don't work around it.
+3. Check whether Docker works (`docker info`). If not, integration tests can't run here; say so up front and plan to rely on CI.
+4. Restate the task and which files you'll touch. If it touches inventory reservation or saga transition logic, confirm Dhanvin is writing or dictating it (section 3).
+5. No AWS, no secrets: never ask for, paste or store AWS keys, tokens or the webhook secret. Deployment only happens through CI after a merge to `main`.
+
+### 1c. End of every session
+1. Everything committed and pushed on its branch; PR opened or updated (section 2). Nothing left only on the local disk.
+2. `docs/STATUS.md` updated **in the same PR**: done / in progress / next, open PRs, and one session-log line (`YYYY-MM-DD (pc|cloud): what happened`).
+3. **Learning notes** in STATUS.md: concepts covered, mistakes made, what to practise. The PC session moves them into Dhanvin's growth log (`~/.claude/growth/progress.md`).
+4. **End-of-day concepts page (daily practice):** at the end of each working day, write a Notion page "Blinkut Round 2: concepts, <date>" covering every concept explored that day (the problem, the idea, the trade-off, how it showed up in this project, likely interview questions, Dhanvin's mistakes and fixes). Link it from STATUS.md. If the session can't reach Notion, write the content under "Learning notes" and the next PC session publishes it.
+
+## 2. Git workflow: branch → PR → verify → merge
+
+**Nothing is committed directly to `main`.** `main` is what's deployed: every merge to `main` deploys to the live VM.
+
+1. **Branch per task** from up-to-date `main`: `feat/<task>`, `fix/<task>`, `docs/<task>`, `chore/<task>`, `test/<task>`. One task per branch.
+2. **Small commits** with Conventional Commit messages (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`). Push often.
+3. **Open a PR** early (draft is fine) with: what, why, how it was tested (which commands ran where), risks, and the ADR it implements. Aim for under ~300 changed lines so it can be reviewed on a phone.
+4. **Verification, all required before merge:**
+   - CI is green on the PR (`ci / test` at minimum). Never merge on red or pending.
+   - Tests for the change exist where they matter: concurrency/saga/idempotency logic needs a test that would fail without the change.
+   - Behaviour that can be checked locally was checked (e.g. `./mvnw -B verify`, `docker compose up`), and the PR says so.
+   - Dhanvin has reviewed the PR and **explicitly approved the merge** ("merge PR #n"). Claude never merges on its own judgement.
+5. **Merge** with squash or a merge commit (no force-push to `main`, ever). Delete the branch after merging.
+6. **After merge:** watch the `deploy` job. If it fails, the next task is fixing it (on a `fix/` branch), and the PR that broke it is noted in STATUS.md.
+7. Hotfix exception: none. A production fix still goes through a branch and a green CI run; it can just be a very small PR.
+
+Branch protection on `main` can't be enforced by GitHub while the repo is private on a free plan; once public (Sat 12-26), turn on a ruleset: require a PR, require the `ci / test` check, block force-pushes. Until then this section is the enforcement.
+
+## 3. How we work (pair mode)
+- **Dhanvin writes:** the inventory reservation logic (reserve/confirm/release, TTL sweeper, Flyway schema for stock/reservation; ADR 0002) and the checkout saga transitions (ADR 0003). Claude may give structure, interfaces, hints, tests and reviews for these, but must not write their implementation unless Dhanvin says `build mode` for that piece. From the phone he may dictate; type what he dictates and point out bugs.
 - **Claude writes:** scaffolding, boilerplate, infra, docker-compose, CI/CD, deployment, k6 scripts, observability, dashboards, docs drafts.
-- Explain AWS and DevOps steps before running them (help level HIGH, see below). Name the pattern/principle behind a design choice in one line.
-- Challenge flawed designs directly; no flattery.
+- Explain AWS and DevOps steps before running them (help level HIGH, see the AWS section). Name the pattern or principle behind each design choice in one line.
+- Challenge flawed designs directly; no flattery. Review Dhanvin's code like an interviewer: ask "what if two requests arrive at the same millisecond?"
 
-## Hard rules
-- **Never commit secrets.** The repo becomes public before submission and the whole history becomes visible. Secrets live in GitHub Actions secrets and `.env` on the VM only. The webhook secret is an env var (`PAYMENT_WEBHOOK_SECRET`), never a literal in code or tests checked in.
+## 4. Engineering rules
+- **Design before code:** anything non-trivial gets an ADR in `docs/adr/` (context → decision → alternatives → consequences) before implementation. Don't contradict an accepted ADR; propose a new one.
+- **Tests as specification:** unit tests for logic; Testcontainers integration tests for anything touching Postgres, Redpanda or Redis; the inventory concurrency test (N threads, K units → exactly K succeed) must always pass.
+- **Every state change is guarded and idempotent** (ADR 0002, 0003): conditional updates, unique constraints, dedupe tables. A PR that adds an unguarded state change is rejected.
+- **Structured JSON logs** with `correlation_id` on every line and every event; no secrets or tokens in logs.
+- **Flyway migrations are append-only:** never edit a migration that has run on the VM; add a new version.
+- **Input validation** at every HTTP boundary; object-level authorization (query by id **and** owner, 404 otherwise).
+
+## 5. Hard rules
+- **Never commit secrets.** The repo becomes public before submission and the whole history becomes visible. Secrets live in SSM Parameter Store (`/blinkut/env`, `/blinkut/ghcr-token`) and GitHub Actions variables/secrets only. The webhook secret is an env var (`PAYMENT_WEBHOOK_SECRET`), never a literal in code or tests.
 - **Keep the test-hook contract exactly** as in `docs/brief.md`: `POST /api/eval/setup`, `POST /api/cart/reserve` (409 sold out, 429 + Retry-After when shedding), `POST /api/checkout` with `Idempotency-Key`, `POST /api/payments/webhook` (`X-Signature: t=...,v1=...`), `GET /api/orders/:id`, `GET /api/stores/:storeId/products`.
-- Ask before anything destructive or irreversible: force-push, deleting branches/data/AWS resources, changing repo visibility, dropping the deployed database.
+- Ask before anything destructive or irreversible: force-push, deleting branches with unmerged work, deleting data or AWS resources, changing repo visibility, dropping the deployed database, changing IAM.
 - Repo stays **private until Sat 2026-12-26 night**, then made public (Dhanvin's call, done by him or on his explicit request).
 
-## Working from a cloud session (Claude app on the phone, claude.ai/code)
-Dhanvin works from his phone during work breaks and while travelling. Every cloud session follows these steps:
-1. **Start:** `git fetch && git checkout main && git pull`, then read `docs/STATUS.md` and the ADRs the task touches. Tell Dhanvin in 2-3 lines where things stand before starting.
-2. **Branch:** one task per branch, named `feat/<task>`, `fix/<task>` or `docs/<task>`. Never commit to `main` directly; only Dhanvin merges.
-3. **Pair-mode rule still applies:** inventory reservation and saga transition logic is written by Dhanvin. From the phone he may dictate it; type what he dictates and point out bugs, but don't write it yourself unless he says `build mode` for that piece.
-4. **Test:** try `./mvnw -B verify`. If Docker/Testcontainers isn't available in the cloud environment, run `./mvnw -B -DskipTests package` plus any plain unit tests, and rely on CI. Say in the PR exactly which tests ran locally.
-5. **PR:** push the branch, open a PR with what / why / how tested / risks. Keep it small enough to review on a phone screen (aim for under ~300 changed lines).
-6. **CI:** wait for the `ci` checks on the PR and report the result. If red, fix on the same branch.
-7. **Before ending:** update `docs/STATUS.md` in the same PR (done / in progress / next, plus one session-log line with the date and "cloud"). Note anything Dhanvin learned or got wrong under "Learning notes" in STATUS.md; the PC session copies those into his growth log.
-8. **No AWS access in cloud sessions, by design.** Deployment happens through GitHub Actions on merge to `main`. Never ask for or store AWS keys, the webhook secret or any other secret in a cloud session.
-
-The PC session also runs `git pull` before starting, because work may have been merged from the phone.
-
-## Stack and conventions
+## 6. Stack and commands
 - Java 21, Spring Boot 4.2, Maven multi-module, virtual threads; Postgres 16 (inventory on its own instance; catalog/checkout/notification share one, schema + role each; ADR 0001), Redpanda, Redis; Docker; GitHub Actions → GHCR → one AWS EC2 VM in ap-south-1 via docker compose; Caddy for HTTPS.
-- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`), small commits, push often (a cloud session can only see what's pushed).
-- Tests: unit + Testcontainers integration tests for inventory concurrency and the saga; k6 for load (`load/`).
-- Structured JSON logs with `correlation_id` on every line and every event.
-
-## Commands
 - Infra only (pg-main :5432 for catalog/checkout/notification, pg-inventory :5433, Redpanda, Redis): `docker compose up -d`
 - Full stack in Docker: `docker compose --profile apps up -d --build` (needs `.env`, copy from `.env.example`)
 - Redpanda Console (debug): `docker compose --profile tools up -d` → http://localhost:8090
-- Build: `./mvnw -B -DskipTests package` · Test all (Testcontainers, needs Docker): `./mvnw -B verify`
+- Build: `./mvnw -B -DskipTests package` · Test all (Testcontainers, needs Docker): `./mvnw -B verify` · One module: `./mvnw -B -pl inventory-service verify`
 - One service: `./mvnw -pl inventory-service spring-boot:run` (uses infra on localhost)
 - Ports: gateway 8080, catalog 8081, inventory 8082, checkout 8083, payment-mock 8084, notification 8085
-- Layout: one Spring Boot 4.2 app per folder, each inherits spring-boot-starter-parent; root `pom.xml` only aggregates. Migrations in `<service>/src/main/resources/db/migration` (Flyway, one schema per service; roles/schemas created by `infra/postgres/init.sql`).
-- CI: `.github/workflows/ci.yml` runs `verify`, pushes images to GHCR, then **deploys on every push to main** via SSM (no SSH). Live: https://13-234-57-88.sslip.io (health: `/actuator/health`). A red `deploy` job prints the VM-side output; read it before retrying.
-- Deploy files: `deploy/docker-compose.prod.yml` (Caddy only public), `deploy/Caddyfile`, `deploy/remote-deploy.sh`. Secrets: SSM Parameter Store `/blinkut/env`, `/blinkut/ghcr-token`, never in the repo.
+- Layout: one Spring Boot 4.2 app per folder, each inherits spring-boot-starter-parent; root `pom.xml` only aggregates. Migrations in `<service>/src/main/resources/db/migration` (Flyway, one schema per service; roles/schemas created by `infra/postgres/init-main.sh` and `init-inventory.sh`).
+- CI: `.github/workflows/ci.yml` runs `verify` on every PR and push; on `main` it also pushes images to GHCR and **deploys** via SSM (no SSH). Live: https://13-234-57-88.sslip.io (health: `/actuator/health`). A red `deploy` job prints the VM-side output; read it before retrying.
+- Deploy files: `deploy/docker-compose.prod.yml` (Caddy is the only published service), `deploy/Caddyfile`, `deploy/remote-deploy.sh`.
 - GitHub OIDC uses **immutable subject claims**: the AWS trust policy matches `repo:dhanvin018@114947187/blinkut-flash-sale@1505745789:ref:refs/heads/main`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
