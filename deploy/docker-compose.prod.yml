@@ -1,0 +1,32 @@
+# Production overrides for the VM. Used as:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps up -d --no-build
+# Only Caddy is published (ADR 0001, D2): every other port is removed.
+services:
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["apps"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS missing}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [gateway]
+    mem_limit: 64m
+
+  gateway:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  postgres-inventory:
+    ports: !reset []
+  redpanda:
+    ports: !reset []
+  redis:
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:

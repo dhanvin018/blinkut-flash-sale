@@ -1,0 +1,5 @@
+# HTTPS via Let's Encrypt for <ip>.sslip.io; everything goes to the gateway (ADR 0001).
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy gateway:8080
+}

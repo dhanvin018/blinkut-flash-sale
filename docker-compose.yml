@@ -14,6 +14,9 @@ x-app: &app
     redis:    { condition: service_healthy }
   environment: &app-env
     DB_URL: jdbc:postgresql://postgres:5432/blinkut
+    LOG_FORMAT: ${LOG_FORMAT:-logstash}
+    JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-change-me-local-dev-jwt-secret}
+    EVAL_HOOKS_ENABLED: ${EVAL_HOOKS_ENABLED:-true}
     KAFKA_BOOTSTRAP: redpanda:9092
     REDIS_HOST: redis
   mem_limit: 512m
@@ -25,11 +28,14 @@ services:
       POSTGRES_DB: blinkut
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      CHECKOUT_DB_PASSWORD: ${CHECKOUT_DB_PASSWORD:-checkout}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification}
     command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=128MB"]
     ports: ["127.0.0.1:5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./infra/postgres/init-main.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d blinkut"]
       interval: 5s
@@ -41,11 +47,12 @@ services:
       POSTGRES_DB: inventory
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-inventory}
     command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=128MB"]
     ports: ["127.0.0.1:5433:5432"]
     volumes:
       - pginventory:/var/lib/postgresql/data
-      - ./infra/postgres/init-inventory.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./infra/postgres/init-inventory.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d inventory"]
       interval: 5s

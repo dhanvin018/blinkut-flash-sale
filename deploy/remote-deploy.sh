@@ -1,0 +1,33 @@
+#!/bin/bash
+# Runs ON the VM (sent by CI through SSM Run Command). Usage: remote-deploy.sh <image-tag>
+# Secrets come from SSM Parameter Store; nothing secret is passed in the command itself.
+set -euo pipefail
+TAG="$1"
+export AWS_REGION=ap-south-1 AWS_DEFAULT_REGION=ap-south-1
+cd /opt/blinkut
+
+aws ssm get-parameter --name /blinkut/env --with-decryption --query Parameter.Value --output text > .env
+echo "TAG=${TAG}" >> .env
+chmod 600 .env
+
+aws ssm get-parameter --name /blinkut/ghcr-token --with-decryption --query Parameter.Value --output text \
+  | docker login ghcr.io -u dhanvin018 --password-stdin >/dev/null
+
+COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps"
+$COMPOSE pull --quiet
+$COMPOSE up -d --no-build --remove-orphans
+
+SITE=$(grep '^SITE_ADDRESS=' .env | cut -d= -f2)
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 5 --resolve "${SITE}:443:127.0.0.1" "https://${SITE}/actuator/health" >/dev/null 2>&1; then
+    echo "HEALTHY after $((i*5))s: https://${SITE}/actuator/health (tag ${TAG})"
+    docker image prune -f >/dev/null
+    $COMPOSE ps --format '{{.Service}}: {{.Status}}'
+    exit 0
+  fi
+  sleep 5
+done
+echo "NOT HEALTHY after 300s"
+$COMPOSE ps --format '{{.Service}}: {{.Status}}'
+$COMPOSE logs --tail=40 gateway caddy
+exit 1
