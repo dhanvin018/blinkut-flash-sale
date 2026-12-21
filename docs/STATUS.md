@@ -1,6 +1,6 @@
 # Status
 
-Update this before ending any session (terminal, phone or cloud), then commit and push.
+Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
 ## Done
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
@@ -16,6 +16,9 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 - Cost: about $2.50/day from the $100 credit.
 - Deploy: every push to `main` → CI tests → images to GHCR → `deploy` job (GitHub OIDC → role `blinkut-gha-deploy` → SSM Run Command → `deploy/remote-deploy.sh`). Secrets in SSM Parameter Store `/blinkut/env` and `/blinkut/ghcr-token` (GHCR token expires in ~30 days).
 - Memory at idle: 1.6 GB of 7.6 GB used.
+
+## Open PRs
+- docs/session-protocol: session protocol, branch → PR → verify → merge rules (awaiting Dhanvin's approval)
 
 ## In progress
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
