@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: notification-worker
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${DB_USER:notification}
+    password: ${DB_PASSWORD:notification}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+  flyway:
+    schemas: notification
+    default-schema: notification
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19092}
+    consumer:
+      group-id: notification-worker
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+
+server:
+  port: ${PORT:8085}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      service: notification-worker
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}

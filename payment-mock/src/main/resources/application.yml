@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: payment-mock
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8084}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      service: payment-mock
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:logstash}

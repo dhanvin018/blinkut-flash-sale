@@ -1,0 +1,113 @@
+# Local dev:   docker compose up -d                 (infra only: Postgres, Redpanda, Redis)
+# Full stack:  docker compose --profile apps up -d --build
+# Debug UI:    docker compose --profile tools up -d (Redpanda Console on :8090)
+name: blinkut
+
+x-app: &app
+  profiles: ["apps"]
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redpanda: { condition: service_healthy }
+    redis:    { condition: service_healthy }
+  environment: &app-env
+    DB_URL: jdbc:postgresql://postgres:5432/blinkut
+    KAFKA_BOOTSTRAP: redpanda:9092
+    REDIS_HOST: redis
+  mem_limit: 512m
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: blinkut
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    command: ["postgres", "-c", "max_connections=200"]
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d blinkut"]
+      interval: 5s
+      retries: 20
+
+  redpanda:
+    image: redpandadata/redpanda:v26.1.22
+    command:
+      - redpanda start
+      - --mode dev-container
+      - --smp 1
+      - --memory 1G
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
+    volumes: [redpanda:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  redpanda-console:
+    image: redpandadata/console:latest
+    profiles: ["tools"]
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports: ["8090:8080"]
+    depends_on: [redpanda]
+
+  gateway:
+    <<: *app
+    build: { context: ., args: { MODULE: gateway } }
+    image: ghcr.io/dhanvin018/blinkut-gateway:${TAG:-local}
+    ports: ["8080:8080"]
+
+  catalog-service:
+    <<: *app
+    build: { context: ., args: { MODULE: catalog-service } }
+    image: ghcr.io/dhanvin018/blinkut-catalog-service:${TAG:-local}
+    environment: { <<: *app-env, DB_USER: catalog, DB_PASSWORD: "${CATALOG_DB_PASSWORD:-catalog}" }
+
+  inventory-service:
+    <<: *app
+    build: { context: ., args: { MODULE: inventory-service } }
+    image: ghcr.io/dhanvin018/blinkut-inventory-service:${TAG:-local}
+    environment: { <<: *app-env, DB_USER: inventory, DB_PASSWORD: "${INVENTORY_DB_PASSWORD:-inventory}" }
+
+  checkout-service:
+    <<: *app
+    build: { context: ., args: { MODULE: checkout-service } }
+    image: ghcr.io/dhanvin018/blinkut-checkout-service:${TAG:-local}
+    environment:
+      <<: *app-env
+      DB_USER: checkout
+      DB_PASSWORD: "${CHECKOUT_DB_PASSWORD:-checkout}"
+      PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-}"
+
+  payment-mock:
+    <<: *app
+    build: { context: ., args: { MODULE: payment-mock } }
+    image: ghcr.io/dhanvin018/blinkut-payment-mock:${TAG:-local}
+    environment:
+      <<: *app-env
+      PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-}"
+
+  notification-worker:
+    <<: *app
+    build: { context: ., args: { MODULE: notification-worker } }
+    image: ghcr.io/dhanvin018/blinkut-notification-worker:${TAG:-local}
+    environment: { <<: *app-env, DB_USER: notification, DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:-notification}" }
+
+volumes:
+  pgdata:
+  redpanda:

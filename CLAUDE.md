@@ -25,7 +25,14 @@ AccioJob Round 2 hackathon submission (Software Engineer, Backend). Brief: `docs
 - Structured JSON logs with `correlation_id` on every line and every event.
 
 ## Commands
-_(to be filled in once the scaffold exists: build, test, run locally, deploy)_
+- Infra only (Postgres, Redpanda, Redis): `docker compose up -d`
+- Full stack in Docker: `docker compose --profile apps up -d --build` (needs `.env`, copy from `.env.example`)
+- Redpanda Console (debug): `docker compose --profile tools up -d` → http://localhost:8090
+- Build: `./mvnw -B -DskipTests package` · Test all (Testcontainers, needs Docker): `./mvnw -B verify`
+- One service: `./mvnw -pl inventory-service spring-boot:run` (uses infra on localhost)
+- Ports: gateway 8080, catalog 8081, inventory 8082, checkout 8083, payment-mock 8084, notification 8085
+- Layout: one Spring Boot 4.2 app per folder, each inherits spring-boot-starter-parent; root `pom.xml` only aggregates. Migrations in `<service>/src/main/resources/db/migration` (Flyway, one schema per service; roles/schemas created by `infra/postgres/init.sql`).
+- CI: `.github/workflows/ci.yml` runs `verify`, then pushes images to GHCR on main. Deploy job comes with the VM.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience
