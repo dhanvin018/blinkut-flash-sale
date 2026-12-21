@@ -1,6 +1,6 @@
 # ADR 0003: Checkout saga (orchestration) and idempotency
 
-- Status: Proposed (draft by Claude, 2026-12-21; Dhanvin owns the saga logic and must accept or change this)
+- Status: **Accepted** (2026-12-21) with one open item (webhook payload format, see the end). Drafted by Claude; D3 (orchestration) and D4 (payment-mock behaviour, bounded retries) decided by Dhanvin.
 - Deciders: Dhanvin
 
 ## Context
@@ -9,9 +9,11 @@ Checkout spans three owners: inventory (the reservation), payment-mock (money) a
 
 ## Decision
 
-**An orchestrated saga, with `checkout-service` as the orchestrator.** The order row is the saga's state; every step is driven by an event or a webhook, and every state change is a conditional update (`UPDATE orders SET status = :new WHERE id = :id AND status = :expected`), so a duplicate or late message changes nothing.
+### D3. An orchestrated saga, with `checkout-service` as the orchestrator
 
-### Order state machine (draft: confirm it against your ADR 0002 answers)
+ The order row is the saga's state; every step is driven by an event or a webhook, and every state change is a conditional update (`UPDATE orders SET status = :new WHERE id = :id AND status = :expected`), so a duplicate or late message changes nothing.
+
+### Order state machine
 
 ```mermaid
 stateDiagram-v2
@@ -21,6 +23,7 @@ stateDiagram-v2
   PAYMENT_PENDING --> EXPIRED: payment timeout → release reservation
   PAID --> CONFIRMED: inventory confirmed the reservation
   PAID --> REFUNDING: inventory says reservation already expired
+  EXPIRED --> REFUNDING: success webhook arrives after expiry
   REFUNDING --> CANCELLED: refund done
   CONFIRMED --> [*]
   FAILED --> [*]
@@ -32,6 +35,7 @@ stateDiagram-v2
 
 1. `POST /api/checkout` with `Idempotency-Key`:
    - Look up `(user_id, idempotency_key)`. Same key + same request hash → return the stored response. Same key + different body → 422. In progress → 409.
+   - **One order per reservation:** `orders.reservation_id` is UNIQUE. A second checkout of the same reservation with a *different* Idempotency-Key hits the constraint and gets the existing order back (200) instead of a second order and a second charge. The idempotency key protects retries of one request; this constraint protects the reservation itself.
    - Check the reservation is HELD and belongs to the user (sync call to inventory; object-level authorization, see the 12-15 BOLA lesson).
    - In one transaction: insert order `PAYMENT_PENDING` + idempotency record + outbox `OrderCreated`.
    - Ask payment-mock to create a payment with **our order id as the payment's idempotency key**, so a retried call never charges twice.
@@ -40,7 +44,29 @@ stateDiagram-v2
    - Dedupe by the provider's event id (unique constraint), then apply the conditional state update.
    - Always answer 2xx quickly once the event is stored, so the provider stops retrying.
 3. Confirm/compensate via the broker: checkout writes `OrderPaid` / `OrderFailed` to its outbox; inventory consumes and confirms or releases the reservation, then emits `ReservationConfirmed` or `ReservationConfirmRejected` (it had already expired). Checkout moves to CONFIRMED or starts the refund.
-4. Timeouts: a scheduled job moves `PAYMENT_PENDING` orders older than the reservation TTL to EXPIRED and emits `OrderExpired` (release).
+4. Timeouts: a scheduled job finds `PAYMENT_PENDING` orders older than the **payment timeout (2 min)**. Before expiring one, it **asks payment-mock for the payment's status (reconciliation)**, because the webhook may have been lost after all retries:
+   - SUCCEEDED → handle exactly as a success webhook (→ PAID).
+   - FAILED → handle as a failure webhook (→ FAILED, release).
+   - still PENDING → cancel the payment at the provider, then → EXPIRED, emit `OrderExpired` (release).
+   A success webhook that still arrives after expiry moves the order EXPIRED → REFUNDING.
+5. Refunds: payment-mock exposes `POST /internal/payments/{id}/refund`, idempotent on the payment id; checkout calls it from REFUNDING and moves to CANCELLED on success (retried with backoff until it succeeds).
+
+### D4. Payment-mock behaviour and timers
+
+We build the provider, so we choose how hard it is on our own system:
+
+| Setting | Value | Why |
+|---|---|---|
+| Webhook delay | random 1–8 s | "delayed" webhooks (M3) |
+| Failure rate | 20% of payments fail | exercises compensation |
+| Duplicate delivery | 10% of webhooks sent twice | proves webhook idempotency instead of claiming it |
+| Retries | until a 2xx, **at most 6 attempts**, backoff 1, 2, 4, 8, 16, 32 s (+ jitter) | bounded: total retry window ≈ 63 s |
+| Payment timeout (checkout) | 2 min | longer than delay + full retry window (8 + 63 s), so a healthy system never times out a real payment |
+| Reservation TTL (inventory) | 5 min | longer than the payment timeout, so the order expires and releases *before* the sweeper would, and the expiry race (ADR 0002 §6) only happens when something is really broken |
+
+All values are env vars, so the load test can shorten them.
+
+**Why a retry cap needs reconciliation:** with unbounded retries a webhook is eventually delivered; with a cap of 6, a checkout outage longer than about a minute means the provider gives up while the customer has been charged. Without step 4's status check, that order would expire and release the stock with the money taken and no refund. The cap bounds the provider's work; reconciliation makes the cap safe. (This is the standard pattern for webhooks: push for speed, pull for correctness.)
 
 ## Alternatives considered
 
@@ -52,4 +78,8 @@ stateDiagram-v2
 
 - Good: "no double charge" (payment keyed by order id), "no double confirm" (conditional updates + event dedupe), and an explicit refund path for the expiry race.
 - Cost: `GET /api/orders/:id` becomes CONFIRMED a little after the webhook (one broker hop). Tests poll, so that's acceptable; measure the lag.
-- Open: what TTL? It must be longer than the slowest webhook delay plus retries, or most late payments become refunds. Decide after reading the payment-mock's delay settings.
+- Cost: reconciliation adds a status call per timed-out order; cheap, because it only runs for orders that exceed 2 minutes.
+
+## Open item
+
+- **Webhook payload format (Dhanvin investigating, 2026-12-21).** The brief defines `X-Signature` but not the JSON body. The evaluators may send their own signed webhooks; if their field names differ from ours, we'd reject real payments. If the portal has an example, match it exactly. If not: accept common aliases (`order_id`/`orderId`, `status`/`type`, `event_id`/`id`), document our schema in OpenAPI, and log rejected bodies (not secrets) so a mismatch is visible.
