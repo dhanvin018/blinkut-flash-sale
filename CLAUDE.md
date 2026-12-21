@@ -32,7 +32,7 @@ Dhanvin works from his phone during work breaks and while travelling. Every clou
 The PC session also runs `git pull` before starting, because work may have been merged from the phone.
 
 ## Stack and conventions
-- Java 21, Spring Boot 3, Maven multi-module, virtual threads; Postgres 16 (schema per service), Redpanda, Redis; Docker; GitHub Actions → GHCR → one AWS EC2 VM in ap-south-1 via docker compose; Caddy for HTTPS.
+- Java 21, Spring Boot 4.2, Maven multi-module, virtual threads; Postgres 16 (schema per service), Redpanda, Redis; Docker; GitHub Actions → GHCR → one AWS EC2 VM in ap-south-1 via docker compose; Caddy for HTTPS.
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`), small commits, push often (a cloud session can only see what's pushed).
 - Tests: unit + Testcontainers integration tests for inventory concurrency and the saga; k6 for load (`load/`).
 - Structured JSON logs with `correlation_id` on every line and every event.

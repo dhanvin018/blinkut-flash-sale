@@ -47,7 +47,7 @@ flowchart LR
   CAT --- PG
 ```
 
-Stack: Java 21, Spring Boot 3, virtual threads on, Maven multi-module repo, one Docker image per service.
+Stack: Java 21, Spring Boot 4.2, virtual threads on, Maven multi-module repo, one Docker image per service.
 
 ## Alternatives considered
 
