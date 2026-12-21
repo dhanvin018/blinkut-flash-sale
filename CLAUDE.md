@@ -18,6 +18,19 @@ AccioJob Round 2 hackathon submission (Software Engineer, Backend). Brief: `docs
 - Ask before anything destructive or irreversible: force-push, deleting branches/data/AWS resources, changing repo visibility, dropping the deployed database.
 - Repo stays **private until Sat 2026-12-26 night**, then made public (Dhanvin's call, done by him or on his explicit request).
 
+## Working from a cloud session (Claude app on the phone, claude.ai/code)
+Dhanvin works from his phone during work breaks and while travelling. Every cloud session follows these steps:
+1. **Start:** `git fetch && git checkout main && git pull`, then read `docs/STATUS.md` and the ADRs the task touches. Tell Dhanvin in 2-3 lines where things stand before starting.
+2. **Branch:** one task per branch, named `feat/<task>`, `fix/<task>` or `docs/<task>`. Never commit to `main` directly; only Dhanvin merges.
+3. **Pair-mode rule still applies:** inventory reservation and saga transition logic is written by Dhanvin. From the phone he may dictate it; type what he dictates and point out bugs, but don't write it yourself unless he says `build mode` for that piece.
+4. **Test:** try `./mvnw -B verify`. If Docker/Testcontainers isn't available in the cloud environment, run `./mvnw -B -DskipTests package` plus any plain unit tests, and rely on CI. Say in the PR exactly which tests ran locally.
+5. **PR:** push the branch, open a PR with what / why / how tested / risks. Keep it small enough to review on a phone screen (aim for under ~300 changed lines).
+6. **CI:** wait for the `ci` checks on the PR and report the result. If red, fix on the same branch.
+7. **Before ending:** update `docs/STATUS.md` in the same PR (done / in progress / next, plus one session-log line with the date and "cloud"). Note anything Dhanvin learned or got wrong under "Learning notes" in STATUS.md; the PC session copies those into his growth log.
+8. **No AWS access in cloud sessions, by design.** Deployment happens through GitHub Actions on merge to `main`. Never ask for or store AWS keys, the webhook secret or any other secret in a cloud session.
+
+The PC session also runs `git pull` before starting, because work may have been merged from the phone.
+
 ## Stack and conventions
 - Java 21, Spring Boot 3, Maven multi-module, virtual threads; Postgres 16 (schema per service), Redpanda, Redis; Docker; GitHub Actions → GHCR → one AWS EC2 VM in ap-south-1 via docker compose; Caddy for HTTPS.
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`), small commits, push often (a cloud session can only see what's pushed).

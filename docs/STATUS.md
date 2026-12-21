@@ -27,3 +27,6 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 | Fri 12-25 | Spike protection (rate limit, waiting room, 429), caching |
 | Sat 12-26 | Observability, AI ops MCP server, k6 load test on the deployment; repo public at night |
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
+
+## Learning notes
+_(cloud sessions add notes here; the PC session moves them into the growth log)_
