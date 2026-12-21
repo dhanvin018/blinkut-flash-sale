@@ -45,7 +45,9 @@ The PC session also runs `git pull` before starting, because work may have been 
 - One service: `./mvnw -pl inventory-service spring-boot:run` (uses infra on localhost)
 - Ports: gateway 8080, catalog 8081, inventory 8082, checkout 8083, payment-mock 8084, notification 8085
 - Layout: one Spring Boot 4.2 app per folder, each inherits spring-boot-starter-parent; root `pom.xml` only aggregates. Migrations in `<service>/src/main/resources/db/migration` (Flyway, one schema per service; roles/schemas created by `infra/postgres/init.sql`).
-- CI: `.github/workflows/ci.yml` runs `verify`, then pushes images to GHCR on main. Deploy job comes with the VM.
+- CI: `.github/workflows/ci.yml` runs `verify`, pushes images to GHCR, then **deploys on every push to main** via SSM (no SSH). Live: https://13-234-57-88.sslip.io (health: `/actuator/health`). A red `deploy` job prints the VM-side output; read it before retrying.
+- Deploy files: `deploy/docker-compose.prod.yml` (Caddy only public), `deploy/Caddyfile`, `deploy/remote-deploy.sh`. Secrets: SSM Parameter Store `/blinkut/env`, `/blinkut/ghcr-token`, never in the repo.
+- GitHub OIDC uses **immutable subject claims**: the AWS trust policy matches `repo:dhanvin018@114947187/blinkut-flash-sale@1505745789:ref:refs/heads/main`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience

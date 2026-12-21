@@ -106,6 +106,7 @@ Stack: Java 21, Spring Boot 4.2, virtual threads on, Maven multi-module repo, on
 - Good: each walkthrough answer maps to one owner (stock → inventory, order state → checkout, views → catalog, identity → gateway).
 - Good: the reserve path has dedicated database resources; the catalog serves from its own read model and cache, so it stays up when inventory is slow (M5).
 - Cost: two Postgres instances plus about 6 JVMs on one VM. Mitigation: small Postgres buffers, `mem_limit` per container, virtual threads instead of large thread pools; measured after the first deploy (Tue). Revisit if the VM is capped at 8 GB.
+  - **Measured 2026-12-21, idle after first deploy (m7i-flex.large, 7.6 GB):** 1.6 GB used, 5.9 GB available, swap unused. JVMs 120–205 MB each (limit 512 MB), Postgres 86 + 50 MB, Redpanda 161 MB, Redis 3 MB, Caddy 14 MB. Re-measure under the load test (Sat).
 - Cost: cross-service flows are eventually consistent (catalog lags inventory by about a second). Allowed by M4.
 - Cost: service security depends on network isolation; one wrongly published port breaks D2. The compose file publishes only Caddy on the VM, and this is checked in the deploy step.
 - Risk: the gateway is a single entry point and a 10x bottleneck; it's stateless, so it scales out behind Caddy if needed.

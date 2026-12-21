@@ -4,16 +4,18 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 
 ## Done
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
-- 2026-12-21: AWS VM, security group, IAM role and Elastic IP created (see Infrastructure).
+- 2026-12-21: AWS VM, security group, IAM role and Elastic IP created; first CI deploy green, health check public over HTTPS.
 - 2026-12-21: ADRs 0001-0004 Accepted. 0001: inventory on its own Postgres, rest share pg-main (schema + role each); gateway checks JWT, services trust X-User-Id on the internal network. 0003: orchestration, payment-mock 1-8 s delay / 20% fail / 10% duplicate / max 6 retries, payment timeout 2 min, TTL 5 min, reconciliation before expiry, unique reservation_id. 0004: JSON events, polling relay, replay script; DLQ stretch.
 - 2026-12-21: Scaffold: 6 Spring Boot 4.2.1 services (Java 21, virtual threads, JSON logs, Prometheus), Flyway V1 outbox/dedupe tables, schema+role per service, docker-compose (Postgres 16, Redpanda, Redis), Dockerfile, CI (verify + GHCR images). `./mvnw verify` green locally.
 - 2026-12-21: Remote repo access from Dhanvin's phone (cloud session in the Claude app): clone, read CI runs, push a branch and open a PR. Merging stays with Dhanvin; no AWS access or secrets in cloud sessions.
 
 ## Infrastructure (AWS ap-south-1, Free plan)
 - VM `blinkut-vm` i-0261142c3933462db, m7i-flex.large (2 vCPU, 8 GB), Amazon Linux 2023, 30 GB gp3 encrypted, 2 GB swap, IMDSv2 only. Docker 25 + Compose v5 installed. App dir `/opt/blinkut`.
-- Public IP (Elastic IP): 13.234.57.88 → will serve https://13-234-57-88.sslip.io
+- Public IP (Elastic IP): 13.234.57.88 → **live at https://13-234-57-88.sslip.io** (Let's Encrypt cert; HTTP redirects to HTTPS; :8080 and all infra ports unreachable from outside).
 - Security group `blinkut-web-sg`: 80 + 443 only. **No SSH**: access via SSM (role `blinkut-vm-role`, AmazonSSMManagedInstanceCore only).
 - Cost: about $2.50/day from the $100 credit.
+- Deploy: every push to `main` → CI tests → images to GHCR → `deploy` job (GitHub OIDC → role `blinkut-gha-deploy` → SSM Run Command → `deploy/remote-deploy.sh`). Secrets in SSM Parameter Store `/blinkut/env` and `/blinkut/ghcr-token` (GHCR token expires in ~30 days).
+- Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## In progress
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
