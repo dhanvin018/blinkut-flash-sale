@@ -1,3 +1,32 @@
+# Blinkut Flash Sale: project instructions
+
+AccioJob Round 2 hackathon submission (Software Engineer, Backend). Brief: `docs/brief.md`. **Deadline: Sun 2026-12-27 23:59 IST.** AI tools are allowed; Dhanvin must be able to defend every decision in the walkthrough (consistency model, hardest race, broker choice, what breaks first at 10x).
+
+## Read first, every session (terminal, phone or cloud)
+1. `docs/STATUS.md`: what's done, what's in progress, what's next. Update it before ending any session and commit it.
+2. `docs/adr/`: the decisions. Don't contradict an accepted ADR; propose a new one instead.
+
+## How we work (pair mode)
+- **Dhanvin writes:** the inventory reservation logic (reserve/confirm/release, TTL sweeper; ADR 0002) and the checkout saga transitions (ADR 0003). Claude may give structure, interfaces, hints, tests and reviews for these, but must not write their implementation unless Dhanvin says `build mode` for that piece.
+- **Claude writes:** scaffolding, boilerplate, infra, docker-compose, CI/CD, deployment, k6 scripts, observability, dashboards, docs drafts.
+- Explain AWS and DevOps steps before running them (help level HIGH, see below). Name the pattern/principle behind a design choice in one line.
+- Challenge flawed designs directly; no flattery.
+
+## Hard rules
+- **Never commit secrets.** The repo becomes public before submission and the whole history becomes visible. Secrets live in GitHub Actions secrets and `.env` on the VM only. The webhook secret is an env var (`PAYMENT_WEBHOOK_SECRET`), never a literal in code or tests checked in.
+- **Keep the test-hook contract exactly** as in `docs/brief.md`: `POST /api/eval/setup`, `POST /api/cart/reserve` (409 sold out, 429 + Retry-After when shedding), `POST /api/checkout` with `Idempotency-Key`, `POST /api/payments/webhook` (`X-Signature: t=...,v1=...`), `GET /api/orders/:id`, `GET /api/stores/:storeId/products`.
+- Ask before anything destructive or irreversible: force-push, deleting branches/data/AWS resources, changing repo visibility, dropping the deployed database.
+- Repo stays **private until Sat 2026-12-26 night**, then made public (Dhanvin's call, done by him or on his explicit request).
+
+## Stack and conventions
+- Java 21, Spring Boot 3, Maven multi-module, virtual threads; Postgres 16 (schema per service), Redpanda, Redis; Docker; GitHub Actions → GHCR → one AWS EC2 VM in ap-south-1 via docker compose; Caddy for HTTPS.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`), small commits, push often (a cloud session can only see what's pushed).
+- Tests: unit + Testcontainers integration tests for inventory concurrency and the saga; k6 for load (`load/`).
+- Structured JSON logs with `correlation_id` on every line and every event.
+
+## Commands
+_(to be filled in once the scaffold exists: build, test, run locally, deploy)_
+
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience
 
