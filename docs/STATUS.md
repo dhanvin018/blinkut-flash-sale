@@ -4,11 +4,11 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 
 ## Done
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
+- 2026-12-21: ADR 0002 (inventory consistency) Accepted.
 - 2026-12-21: Scaffold: 6 Spring Boot 4.2.1 services (Java 21, virtual threads, JSON logs, Prometheus), Flyway V1 outbox/dedupe tables, schema+role per service, docker-compose (Postgres 16, Redpanda, Redis), Dockerfile, CI (verify + GHCR images). `./mvnw verify` green locally.
 - 2026-12-21: Remote repo access from Dhanvin's phone (cloud session in the Claude app): clone, read CI runs, push a branch and open a PR. Merging stays with Dhanvin; no AWS access or secrets in cloud sessions.
 
 ## In progress
-- ADR 0002 written up from Dhanvin's decisions after two review rounds (status Proposed). Dhanvin: say-it-back drill (7 questions at the end of the ADR), then accept.
 - Dhanvin: accept or challenge ADRs 0001, 0003, 0004.
 
 ## Next

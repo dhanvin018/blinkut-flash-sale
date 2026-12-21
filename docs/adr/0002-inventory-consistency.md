@@ -1,6 +1,6 @@
 # ADR 0002: Inventory consistency model and reservation state machine
 
-- Status: Proposed (decisions by Dhanvin, 2026-12-21, after two review rounds; written up by Claude at Dhanvin's request. Accept after the say-it-back drill.)
+- Status: **Accepted** (2026-12-21). Decisions by Dhanvin after two review rounds; written up by Claude at his request; say-it-back drill passed about 5.5/7 (Q4 release mechanism and Q7 fixes to redo before the walkthrough).
 - Deciders: Dhanvin
 
 ## Context
