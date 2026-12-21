@@ -28,6 +28,7 @@ M4 requires an outbox (no dual writes), idempotent consumers, ordering per produ
 
 - In the same transaction as the business change: `INSERT INTO outbox(id, topic, key, payload, created_at)`.
 - A relay polls `SELECT ... ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, publishes with `acks=all` and the idempotent producer, then marks rows sent. Delivery is **at-least-once**; duplicates are the consumers' problem by design.
+- **One relay instance per service.** With two relays, `SKIP LOCKED` hands them different batches, and events for the same key can be published out of order, breaking per-product ordering. One relay (a scheduled task with a DB advisory lock so only one replica runs it) keeps publish order = commit order. The catalog's version rule would tolerate reordering anyway; checkout and inventory consumers would not.
 
 ### Consumers
 
