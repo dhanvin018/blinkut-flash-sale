@@ -8,7 +8,8 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 - 2026-12-21: Remote repo access from Dhanvin's phone (cloud session in the Claude app): clone, read CI runs, push a branch and open a PR. Merging stays with Dhanvin; no AWS access or secrets in cloud sessions.
 
 ## In progress
-- Dhanvin: answering ADR 0002 (inventory consistency). Then Claude reviews it.
+- ADR 0002 written up from Dhanvin's decisions after two review rounds (status Proposed). Dhanvin: say-it-back drill (7 questions at the end of the ADR), then accept.
+- Dhanvin: accept or challenge ADRs 0001, 0003, 0004.
 
 ## Next
 - Accept/change ADRs 0001, 0003, 0004 (Dhanvin).
@@ -34,3 +35,4 @@ Update this before ending any session (terminal, phone or cloud), then commit an
 
 ## Learning notes
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
+- 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
