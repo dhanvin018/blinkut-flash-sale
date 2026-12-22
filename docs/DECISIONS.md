@@ -60,3 +60,10 @@ Superseded rows stay; add a new row that says what replaced them.
 | 36 | **Lazy expiry**: readers enforce `expires_at`; the sweeper only reclaims stock. Reserve releases an expired, unswept hold of the same user inline and claims again | Otherwise the user gets a dead reservation (200) and the unique index blocks a new one until the sweep | Trust the sweeper's timing | D (design), C (code, build mode) | `JdbcReservationService` |
 | 37 | `confirm()` must check `expires_at > now()` in its guard | An expired but unswept hold must not be confirmable | — | D (accepted; build with the saga, Wed) | to do |
 | 38 | Trade-off accepted: a release that throws rolls back its whole batch, retried next run | Should be impossible (no stock row); a bad row would block its batch, visible in logs | Per-row failure isolation | D | `ReservationSweeper` |
+
+## Learning process (Day 2)
+
+| # | Date | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|---|
+| 39 | 12-22 | Drill questions use a concrete setup (rows, numbered T1/T2 timeline, isolation level) and a fixed answer shape (what blocks, what each call returns, final state), graded on mechanism / consequence / fix | Vague questions gave vague answers that couldn't be graded | Open questions ("what if two requests arrive at once?") | D | Notion Day 2 page §11 |
+| 40 | 12-22 | Each non-trivial component gets a design doc in `docs/design/` (problem, idea, choices with reasons, races as timelines, failure modes, tests, interview questions) | ADRs hold the decision; the design doc explains the mechanism for the walkthrough | Only code comments | D | `docs/design/reservation-expiry.md` |

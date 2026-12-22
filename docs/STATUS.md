@@ -7,7 +7,7 @@ Read this first in a cloud session.
 - **Live:** `main` has reserve end to end (PR #8). https://13-234-57-88.sslip.io: `/api/eval/setup`, `/api/cart/reserve` (201/200/409/401) work. Prod `JWT_SECRET` is set (deploy would stop otherwise).
 - **Merged:** PRs #9 (k6 hammer), #10 (optimization backlog). **Open:** `feat/ttl-sweeper` (sweeper + lazy expiry + decision log). Observed performance issues → `docs/OPTIMIZATIONS.md`; every decision → `docs/DECISIONS.md`.
 - **Dhanvin next:** review the sweeper PR (critical: `ReservationSweeper.sweepBatch`, the lazy-expiry branch in `JdbcReservationService.tryReserve`); design `confirm()` (guarded HELD → CONFIRMED **and** `expires_at > now()`, DECISIONS #37); find the webhook payload format. In a cloud session he may dictate; implementation is his unless he says `build mode`.
-- **End of day (PC):** Day 2 Notion concepts page + growth log. Topics: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
+- **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
 - 2026-12-22: **TTL sweeper** (on `feat/ttl-sweeper`): batches of 100, `FOR UPDATE SKIP LOCKED`, one transaction per batch reusing `release()`, releases sorted by item (without it, 4 parallel sweepers deadlock 3/3), every 2 s. **Lazy expiry** in reserve: an expired, unswept hold of the same user is released inline and a new hold claimed. `ReservationSweeperTest` 4/4. Design by Dhanvin, code by Claude (build mode). `docs/DECISIONS.md` started (38 decisions back to Day 1).
@@ -30,14 +30,14 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/ttl-sweeper: TTL sweeper, lazy expiry on reserve, `docs/DECISIONS.md`. Awaiting Dhanvin's review.
+- feat/ttl-sweeper (PR #11): TTL sweeper, lazy expiry on reserve, `docs/DECISIONS.md`, design doc `docs/design/reservation-expiry.md`. Awaiting Dhanvin's review.
 
 ## In progress
 - Dhanvin: design `confirm()` (guarded HELD → CONFIRMED, plus `expires_at > now()`), needed by the saga on Wed.
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item; needed Wed).
 
 ## Next
-- Tue: end of day: Day 2 Notion concepts page + growth log.
+- Wed morning (before the saga): Day 2 page practice Q1-Q3 (row-lock waits, the weak spot); review + merge PR #11; confirm() design.
 - Before Fri: measure O1 in [docs/OPTIMIZATIONS.md](OPTIMIZATIONS.md) (pg wait events / Hikari pending / CPU during a hammer run) instead of guessing.
 - Wed: checkout saga + payment mock + webhook signature + idempotency (ADR 0003).
 - Thu (remote, Dhanvin travelling): outbox relay + consumers + catalog read model + replay script (ADR 0004).
@@ -57,6 +57,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-22 (pc, wrap-up): sweeper design doc, Day 2 Notion concepts page, growth log + weak spot (row-lock waits), DECISIONS #39-40.
 - 2026-12-22 (pc, night): merged PR #10. Sweeper design review (Dhanvin's 5 answers → corrected: condition backwards, missing status guard, unbounded; per-batch transaction chosen); build mode for the sweeper; found the reserve dead-hold gap and the two-sweeper deadlock. Started the decision log.
 - 2026-12-22 (pc, evening): merged PR #9 on Dhanvin's approval. Started `docs/OPTIMIZATIONS.md` at his request (O1 hot-row latency from the hammer). Drill: why a sold-out reserve waits for the lock: reason right (must not decide on stale data), line wrong (named `claimed.isEmpty()`, the waiting statement is the guarded UPDATE).
 - 2026-12-22 (pc, evening): pulled the cloud session's PR #8 fixes, re-ran inventory tests locally (7/7 + 3/3), merged PR #8 on Dhanvin's approval, deploy green, live smoke test OK, deleted 3 merged remote branches. k6 hammer: first run caught a script bug (k6 init code runs per VU → each VU had its own store); fixed; baseline recorded.
@@ -66,7 +67,7 @@ Read this first in a cloud session.
 - 2026-12-22 (pc): start-of-day checks green. Merged PRs #3–#6: Redpanda in tests, V2 schema, explicit connection schema (latent search_path bug: tables were found only because DB user name == schema name), guarded reserve + release with the concurrency spec green. Warm-up drill: Q4 mechanism right (missed restock-in-same-tx + phantom stock), Q7 fixes right (missed the failure chain and bucketed stock).
 
 ## Learning notes
-Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
+Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea) · [Day 2, 2026-12-22](https://app.notion.com/p/43e80e893b1981e8ba9ff5464c69cc50) (practice questions at the end, concrete timeline format)
 
 - 2026-12-22: claim-then-act for idempotent reserve: INSERT ... ON CONFLICT on the partial unique index first, stock second; sold-out path must setRollbackOnly (returning a value commits). Answered the 'retry #1 rolls back' trap with the right conclusion but no mechanism (ON CONFLICT waits for the other transaction, then inserts). Missed the adjacent case: conflict seen, then the hold vanishes before the SELECT.
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
@@ -77,6 +78,6 @@ Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d8
 
 - 2026-12-22 (pc): sweeper drill in the new concrete format (timeline + fixed answer shape): 1/4. Said checkout's UPDATE 'returns right away since status isn't updated yet' (it blocks on the sweeper's row lock) and '2 rows' (0: EvalPlanQual re-check sees RELEASED, confirm returns false); EXPIRED is a reason, not a status; release restocks. Same root miss as the duplicate-reserve drill (3rd time today): **a write never acts on a locked row; it waits, then re-checks.** Sweeper design: first query condition backwards (`created + ttl > now`), no status guard, unbounded. Good: per-reservation trade-off question, 'max lag ≈ interval', asked for alternatives.
 
-_(cloud sessions add notes here; the PC session moves them into the growth log)_
+_(cloud sessions add notes here; the PC session moves them into the growth log. Moved up to 2026-12-22.)_
 - 2026-12-22 (cloud): re-seed race: an UPDATE doesn't see or wait for another transaction's uncommitted INSERT; take the lock everyone goes through (stock row) before looking at holds; invariant: available + held = seeded. Dhanvin wasn't sure at first, explained in detail. `setRollbackOnly` on the sold-out path: answered correctly. Concurrent duplicate reserve: said B does nothing, and rolls back if A does. Correct: B's INSERT ... ON CONFLICT waits for A; A commits → B returns the existing hold (200); A rolls back → B's insert goes in and B tries the stock itself. Practise this one again.
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
