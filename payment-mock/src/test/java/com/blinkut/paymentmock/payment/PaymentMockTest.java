@@ -28,7 +28,7 @@ import org.springframework.web.client.RestClient;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "payment-mock.webhook-secret=" + PaymentMockTest.SECRET,
-        "payment-mock.delay-min=PT0S", "payment-mock.delay-max=PT0.05S",
+        "payment-mock.delay-min=PT0.1S", "payment-mock.delay-max=PT0.15S", // > 0: create must answer PENDING
         "payment-mock.failure-rate=0", "payment-mock.duplicate-rate=0",
         "payment-mock.max-attempts=4", "payment-mock.backoff-base=PT0.02S"})
 class PaymentMockTest {
