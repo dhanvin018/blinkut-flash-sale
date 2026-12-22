@@ -12,12 +12,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The inventory guarantees from ADR 0002, as executable specification. Each test hammers one
@@ -35,6 +38,7 @@ class ReservationConcurrencyTest {
     @Autowired ReservationService reservations;
     @Autowired StockAdmin stockAdmin;
     @Autowired JdbcClient jdbc;
+    @Autowired PlatformTransactionManager txManager;
 
     @Test
     @DisplayName("200 users, 5 units, 1 each: exactly 5 reserve, 195 sold out, available ends at 0")
@@ -125,6 +129,31 @@ class ReservationConcurrencyTest {
         assertThat(available(store, "p1")).isZero();
     }
 
+    @Test
+    @DisplayName("re-seeding while a reserve is uncommitted leaves no old hold that could add stock later")
+    void reseedDuringAnUncommittedReserveLeavesNoStrayHold() throws Exception {
+        String store = uniqueStore();
+        stockAdmin.seed(store, "p1", 5);
+
+        AtomicReference<Future<?>> reseed = new AtomicReference<>();
+        UUID oldHold;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            // reserve() joins this outer transaction, so its hold and its lock on the stock row stay
+            // uncommitted until the lambda returns. The re-seed must be waiting on us before we commit.
+            oldHold = new TransactionTemplate(txManager).execute(tx -> {
+                UUID id = ((ReserveResult.Reserved) reservations.reserve("alice", store, "p1", 1)).reservationId();
+                reseed.set(pool.submit(() -> stockAdmin.seed(store, "p1", 5)));
+                awaitATransactionWaitingForThisOne();
+                return id;
+            });
+            reseed.get().get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(heldUnits(store, "p1")).as("holds from before the re-seed").isZero();
+        assertThat(reservations.release(oldHold, ReleaseReason.EXPIRED)).isFalse();
+        assertThat(available(store, "p1")).as("exactly the seeded stock").isEqualTo(5);
+    }
+
     // --- helpers -------------------------------------------------------------------------
 
     @FunctionalInterface
@@ -154,6 +183,31 @@ class ReservationConcurrencyTest {
             }
             return results;
         }
+    }
+
+    /**
+     * Blocks until another backend waits for the current transaction to finish. Reads pg_locks, so the
+     * interleaving is forced rather than guessed with a sleep.
+     */
+    private void awaitATransactionWaitingForThisOne() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            boolean waiting = jdbc.sql("""
+                    SELECT EXISTS (SELECT 1 FROM pg_locks
+                                    WHERE locktype = 'transactionid' AND NOT granted
+                                      AND transactionid = CAST(pg_current_xact_id() AS xid))
+                    """).query(Boolean.class).single();
+            if (waiting) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new AssertionError("no transaction started waiting for this one");
     }
 
     private int available(String store, String product) {
