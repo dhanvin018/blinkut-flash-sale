@@ -3,6 +3,7 @@
 Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
 ## Done
+- 2026-12-22: tests on Redpanda (PR #3); V2 stock + reservation migration, reviewed by Dhanvin, deployed (PR #5).
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
 - 2026-12-21: AWS VM, security group, IAM role and Elastic IP created; first CI deploy green, health check public over HTTPS.
 - 2026-12-21: ADRs 0001-0004 Accepted. 0001: inventory on its own Postgres, rest share pg-main (schema + role each); gateway checks JWT, services trust X-User-Id on the internal network. 0003: orchestration, payment-mock 1-8 s delay / 20% fail / 10% duplicate / max 6 retries, payment timeout 2 min, TTL 5 min, reconciliation before expiry, unique reservation_id. 0004: JSON events, polling relay, replay script; DLQ stretch.
@@ -18,16 +19,16 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/inventory-reserve (draft): ReservationConcurrencyTest (6 tests, the ADR 0002 spec) + ReservationService contract + StockAdmin seed; JdbcReservationService is a stub for Dhanvin. Red until his migration + implementation land.
-- docs/session-protocol: session protocol, branch → PR → verify → merge rules (awaiting Dhanvin's approval)
+- feat/inventory-reserve (PR #4, draft): ReservationConcurrencyTest (6 tests, the ADR 0002 spec) + ReservationService contract + StockAdmin seed. JdbcReservationService is Dhanvin's to implement; red until then. Needs PR #6.
+- fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
 
 ## In progress
-- Dhanvin (Tue morning): `V2__stock_and_reservation.sql` in inventory-service (ADR 0002 §1, §5, §7), on a `feat/` branch.
+- Dhanvin: implement JdbcReservationService (reserve + release) on PR #4 until all 6 concurrency tests pass.
+- V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
 
 ## Next
 - ADR 0005 (waiting room + rate limits, M5): not designed yet; Thu/Fri.
-- Accept/change ADRs 0001, 0003, 0004 (Dhanvin).
 - Inventory reserve + eval hook + k6 hammer test (Tue).
 - Checkout saga + payment mock + idempotency (Wed).
 - Thu (remote, Dhanvin travelling): outbox + consumers + read model.
@@ -47,6 +48,9 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Session log
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
+
+## Session log
+- 2026-12-22 (pc): found latent search_path bug (tables found only because DB user name == schema name); fixed explicitly. Start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
 
 ## Learning notes
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)

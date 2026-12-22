@@ -3,7 +3,7 @@ package com.blinkut.checkout;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.redpanda.RedpandaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -12,8 +12,9 @@ class TestcontainersConfiguration {
 
 	@Bean
 	@ServiceConnection
-	KafkaContainer kafkaContainer() {
-		return new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.2"));
+	RedpandaContainer redpandaContainer() {
+		// Same broker as docker-compose and the VM: test what we deploy (ADR 0004).
+		return new RedpandaContainer(DockerImageName.parse("redpandadata/redpanda:v26.1.22"));
 	}
 
 	@Bean
