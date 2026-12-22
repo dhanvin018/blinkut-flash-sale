@@ -60,8 +60,8 @@ We build the provider, so we choose how hard it is on our own system:
 | Webhook delay | random 1–8 s | "delayed" webhooks (M3) |
 | Failure rate | 20% of payments fail | exercises compensation |
 | Duplicate delivery | 10% of webhooks sent twice | proves webhook idempotency instead of claiming it |
-| Retries | until a 2xx, **at most 6 attempts**, backoff 1, 2, 4, 8, 16, 32 s (+ jitter) | bounded: total retry window ≈ 63 s |
-| Payment timeout (checkout) | 2 min | longer than delay + full retry window (8 + 63 s), so a healthy system never times out a real payment |
+| Retries | until a 2xx, **at most 6 attempts**, waits 1, 2, 4, 8, 16 s between them (+ up to 20% jitter) | bounded: total retry window ≈ 31 s (corrected 12-23: 6 attempts have 5 waits; DECISIONS #51) |
+| Payment timeout (checkout) | 2 min | longer than delay + full retry window (8 + 31 s), so a healthy system never times out a real payment |
 | Reservation TTL (inventory) | 5 min | longer than the payment timeout, so the order expires and releases *before* the sweeper would, and the expiry race (ADR 0002 §6) only happens when something is really broken |
 
 All values are env vars, so the load test can shorten them.

@@ -22,6 +22,14 @@ services:
       # No fallback in production: the default in docker-compose.yml is public, so anyone could forge
       # tokens with it. Missing or empty → compose stops before replacing any container.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET missing in /blinkut/env}
+  # Same rule for the webhook secret (DECISIONS #48): payment-mock signs with it, checkout verifies with it.
+  # An empty value would make every webhook fail (or sign with ""), so compose refuses to start instead.
+  checkout-service:
+    environment:
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET missing in /blinkut/env}
+  payment-mock:
+    environment:
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET missing in /blinkut/env}
   postgres:
     ports: !reset []
   postgres-inventory:

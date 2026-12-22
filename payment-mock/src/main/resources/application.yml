@@ -26,3 +26,16 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:logstash}
+
+# ADR 0003 D4. Every value is an env var so tests and the load test can change it.
+payment-mock:
+  webhook-url: ${PAYMENT_WEBHOOK_URL:http://checkout-service:8083/api/payments/webhook}
+  # No default on purpose: a blank secret fails startup (never sign with "").
+  webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+  delay-min: ${PAYMENT_DELAY_MIN:PT1S}
+  delay-max: ${PAYMENT_DELAY_MAX:PT8S}
+  failure-rate: ${PAYMENT_FAILURE_RATE:0.2}
+  duplicate-rate: ${PAYMENT_DUPLICATE_RATE:0.1}
+  max-attempts: ${PAYMENT_WEBHOOK_MAX_ATTEMPTS:6}
+  backoff-base: ${PAYMENT_WEBHOOK_BACKOFF:PT1S}
+  request-timeout: ${PAYMENT_WEBHOOK_TIMEOUT:PT5S}

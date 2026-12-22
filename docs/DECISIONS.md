@@ -79,6 +79,9 @@ Superseded rows stay; add a new row that says what replaced them.
 | 47 | Correctly signed webhook for an unknown order → **404** | The sender learns the order id is wrong | 200 (stops retries, hides the mistake) | D | to build |
 | 48 | `PAYMENT_WEBHOOK_SECRET` is not in `/blinkut/env` yet; production must refuse to start without it (`:?` guard like `JWT_SECRET`) | A missing secret would make every webhook fail silently | Default value | D (fact), C (guard) | to build |
 | 49 | Stacked PRs: merge the first **without** deleting its branch, retarget the second to `main`, then delete | Deleting the base branch made GitHub close PR #12 (recovered by recreating the branch at its merged commit) | `--delete-branch` on the first merge | C (lesson) | this file |
+| 50 | Payment mock keeps state in memory; outcome drawn when the delay ends; sends on virtual threads | A mock needs no DB; a cancel can still win while PENDING; a slow receiver can't delay other webhooks | Postgres; outcome at create; blocking sends on the timer | C (build mode) | `docs/design/payment-mock.md` |
+| 51 | Retry numbers corrected: 6 attempts = 5 waits (1, 2, 4, 8, 16 s) ≈ 31 s, not 63 s | ADR 0003 listed 6 waits for 6 attempts | 7 attempts | C | ADR 0003 D4 |
+| 52 | Reconciliation must treat 404 from the provider as "unknown", not "failed" | The mock forgets payments on restart; a real provider can also lag | Treat 404 as failed (could release stock for a paid order) | C (proposal for D's saga design) | to build (saga item 6) |
 
 ## Learning process (Day 2)
 
