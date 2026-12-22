@@ -18,7 +18,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- docs/session-protocol: session protocol, branch → PR → verify → merge rules (awaiting Dhanvin's approval)
+- fix/testcontainers-redpanda: tests use Redpanda instead of kafka-native (flaky container start on CI, 2026-12-21; test what we deploy)
 
 ## In progress
 - Dhanvin (Tue morning): `V2__stock_and_reservation.sql` in inventory-service (ADR 0002 §1, §5, §7), on a `feat/` branch.
@@ -26,7 +26,6 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Next
 - ADR 0005 (waiting room + rate limits, M5): not designed yet; Thu/Fri.
-- Accept/change ADRs 0001, 0003, 0004 (Dhanvin).
 - Inventory reserve + eval hook + k6 hammer test (Tue).
 - Checkout saga + payment mock + idempotency (Wed).
 - Thu (remote, Dhanvin travelling): outbox + consumers + read model.
@@ -46,6 +45,9 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Session log
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
+
+## Session log
+- 2026-12-22 (pc): start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
 
 ## Learning notes
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
