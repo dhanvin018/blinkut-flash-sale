@@ -10,6 +10,8 @@ spring:
     password: ${DB_PASSWORD:catalog}
     hikari:
       maximum-pool-size: ${DB_POOL:10}
+      # Unqualified table names resolve to this schema for any login (not only when user == schema name).
+      schema: catalog
   flyway:
     schemas: catalog
     default-schema: catalog

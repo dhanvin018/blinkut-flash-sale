@@ -18,6 +18,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
+- fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
 - feat/inventory-schema: V2 stock + reservation migration (written by Claude at Dhanvin's request, awaiting his review)
 - fix/testcontainers-redpanda: tests use Redpanda instead of kafka-native (flaky container start on CI, 2026-12-21; test what we deploy)
 
@@ -48,7 +49,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
 
 ## Session log
-- 2026-12-22 (pc): start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
+- 2026-12-22 (pc): found latent search_path bug (tables found only because DB user name == schema name); fixed explicitly. Start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
 
 ## Learning notes
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
