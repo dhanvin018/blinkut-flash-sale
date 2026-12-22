@@ -82,6 +82,14 @@ Superseded rows stay; add a new row that says what replaced them.
 | 50 | Payment mock keeps state in memory; outcome drawn when the delay ends; sends on virtual threads | A mock needs no DB; a cancel can still win while PENDING; a slow receiver can't delay other webhooks | Postgres; outcome at create; blocking sends on the timer | C (build mode) | `docs/design/payment-mock.md` |
 | 51 | Retry numbers corrected: 6 attempts = 5 waits (1, 2, 4, 8, 16 s) ≈ 31 s, not 63 s | ADR 0003 listed 6 waits for 6 attempts | 7 attempts | C | ADR 0003 D4 |
 | 52 | Reconciliation must treat 404 from the provider as "unknown", not "failed" | The mock forgets payments on restart; a real provider can also lag | Treat 404 as failed (could release stock for a paid order) | C (proposal for D's saga design) | to build (saga item 6) |
+| 53 | Gateway sets `X-User-Id` only from a `JwtAuthenticationToken` | On permitAll routes Spring's anonymous token says `isAuthenticated() == true` and forwarded `anonymousUser`; found by the webhook route test | `auth.isAuthenticated()` | C | `UserHeaderFilter` |
+| 54 | Flat unit price (`checkout.unit-price`, 49900 paise) × qty until the catalog has prices | No price source exists yet; the amount must be fixed at order time | Price from the client (never trust it) | C | `application.yml` |
+| 55 | Idempotency: autocommitted claim, 30 s IN_PROGRESS lease, reply stored in the order's transaction, replayed byte for byte; 4xx stored, 503 releases the key | Same contract as Stripe; a crashed request can't lock a key forever; a transient failure must be retryable | Claim inside the order transaction (a concurrent retry would block, not get 409) | C | `IdempotencyStore` |
+| 56 | Webhook = inbox: store in `payment_events` (dedupe on event id) and call the saga in the same transaction | Dedupe and effect commit together; a crash loses nothing, a duplicate applies nothing | Apply first, dedupe after; async processing of the inbox | C (hook for D's saga) | `PaymentWebhookController` |
+| 57 | Payment is created after the order commits; failure leaves the order PAYMENT_PENDING without `payment_id` | Never hold a DB transaction across an HTTP call; the create is idempotent so retrying later is safe | Create the payment inside the transaction | C | `CheckoutService` |
+| 58 | Event id missing in a webhook → `sha256:<raw body>` as the dedupe key | An identical redelivery still dedupes | Reject webhooks without an id | C | `WebhookPayloadParser` |
+| 59 | Someone else's reservation → 404 (same as missing) | No probing of other users' ids (object-level authorization) | 403 | C | `CheckoutService` |
+| 60 | Webhook body capped at 64 KB (413) | Unauthenticated endpoint: bound the work before the HMAC | No cap | C | `PaymentWebhookController` |
 
 ## Learning process (Day 2)
 

@@ -22,4 +22,20 @@ class RoutesConfig {
                 .before(UserHeaderFilter.userIdFromToken())
                 .build();
     }
+
+    /**
+     * Checkout (ADR 0003). {@code Idempotency-Key} passes through untouched. The webhook route keeps the
+     * body byte-for-byte (the HMAC covers the raw bytes) and still strips a client-sent X-User-Id;
+     * with no token, none is set.
+     */
+    @Bean
+    RouterFunction<ServerResponse> checkoutRoutes(@Value("${services.checkout-url}") String checkoutUrl) {
+        return route("checkout")
+                .POST("/api/checkout", http())
+                .GET("/api/orders/{id}", http())
+                .POST("/api/payments/webhook", http())
+                .before(uri(checkoutUrl))
+                .before(UserHeaderFilter.userIdFromToken())
+                .build();
+    }
 }

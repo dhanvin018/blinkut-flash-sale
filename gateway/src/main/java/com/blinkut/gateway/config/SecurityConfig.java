@@ -12,7 +12,7 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * The gateway is the only published service, so this is the client ↔ system auth boundary (ADR 0001 D2):
  * a valid Bearer JWT for every {@code /api/**} route, except the brief's eval hook (which only exists
- * when EVAL_HOOKS_ENABLED=true). Anything not listed is denied (default deny).
+ * when EVAL_HOOKS_ENABLED=true) and the payment webhook (signed instead, verified by checkout). Anything not listed is denied (default deny).
  */
 @Configuration
 class SecurityConfig {
@@ -28,6 +28,9 @@ class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/eval/setup").permitAll()
+                        // The payment provider has no JWT: it authenticates with X-Signature, which
+                        // checkout verifies (DECISIONS #46). Unsigned calls die there with 401.
+                        .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(rs -> rs.jwt(Customizer.withDefaults()))

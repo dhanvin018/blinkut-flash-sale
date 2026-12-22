@@ -47,3 +47,17 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:logstash}
+
+services:
+  inventory-url: ${INVENTORY_URL:http://localhost:8082}
+  payment-url: ${PAYMENT_URL:http://localhost:8084}
+  timeout: ${UPSTREAM_TIMEOUT:PT2S}
+
+checkout:
+  unit-price: ${UNIT_PRICE:49900}           # paise; flat until the catalog has prices (DECISIONS #54)
+  idempotency:
+    lease: ${IDEMPOTENCY_LEASE:PT30S}
+  webhook:
+    # No default on purpose: a blank secret stops startup (DECISIONS #48).
+    secret: ${PAYMENT_WEBHOOK_SECRET:}
+    tolerance: ${WEBHOOK_TOLERANCE:PT5M}

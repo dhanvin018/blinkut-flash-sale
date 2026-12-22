@@ -89,6 +89,22 @@ class ReserveApiTest {
                         new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8)));
     }
 
+    @Test
+    void internalReservationLookupShowsOwnerAndLiveness() {
+        seed(store, "p1", 1);
+        String id = reservationId(reserve("alice", body(store, "p1", 1)));
+
+        Resp found = http.get().uri("/internal/reservations/" + id)
+                .exchange((req, res) -> new Resp(res.getStatusCode().value(),
+                        new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8)));
+        assertThat(found.status()).isEqualTo(200);
+        assertThat(found.body()).contains("\"user_id\":\"alice\"", "\"status\":\"HELD\"", "\"live\":true", "\"qty\":1");
+
+        int missing = http.get().uri("/internal/reservations/" + UUID.randomUUID())
+                .exchange((req, res) -> res.getStatusCode().value());
+        assertThat(missing).isEqualTo(404);
+    }
+
     private Resp seed(String storeId, String productId, int stock) {
         return http.post().uri("/internal/eval/seed")
                 .contentType(MediaType.APPLICATION_JSON)
