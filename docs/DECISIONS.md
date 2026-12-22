@@ -1,0 +1,69 @@
+# Decision log
+
+Every decision that shaped the build, in order, so the project can be retraced end to end (and defended in
+the walkthrough). Big, hard-to-reverse choices get a full ADR in `docs/adr/`; this log links to them and
+also records the smaller ones that live in PRs and reviews.
+
+**Add a row whenever a choice is made** (in the same PR as the change): what was decided, why, what was
+rejected, who decided, where it lives. `D` = Dhanvin, `C` = Claude proposed and Dhanvin approved.
+Superseded rows stay; add a new row that says what replaced them.
+
+## Architecture (ADRs, Day 1, 2026-12-21)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 1 | 6 services: gateway, catalog, inventory, checkout, payment-mock, notification-worker | Brief scores clear boundaries; payment-mock separate so webhook asynchrony is real | Modular monolith; payment inside checkout | C | ADR 0001 |
+| 2 | Inventory on its own Postgres; catalog/checkout/notification share one (schema + role each) | Hot path isolated from everything else, without 4× DB memory on one VM | One instance for all; one per service | D | ADR 0001 D1 |
+| 3 | Gateway validates the JWT; services trust `X-User-Id` on the internal network | One place for auth; object-level authz (id **and** owner, 404) in services | Every service re-validates the JWT | D | ADR 0001 D2 |
+| 4 | `available` is a stored column, changed only by guarded `UPDATE ... WHERE available >= :qty` | Computing `total − SUM(held)` is check-then-act: write skew under READ COMMITTED → oversell | Computed availability; version-guarded optimistic locking (retry storm on a hot row); SELECT FOR UPDATE then UPDATE; Redis as source of truth | D | ADR 0002 §1–2 |
+| 5 | Sold-out requests rejected before the DB (sold-out flag) | After sell-out almost all traffic is a 409; don't queue it on the hot row | — | D | ADR 0002 §3 (not built yet, see O1) |
+| 6 | States HELD → CONFIRMED / RELEASED; only HELD → RELEASED returns stock, guarded, same transaction | Double release = phantom stock = oversell | — | D | ADR 0002 §4–5 |
+| 7 | Expiry vs late payment: both guarded on `status='HELD'`, first commit wins; late payment → refund | The unit may already be in someone else's cart | Check-then-decide step | D | ADR 0002 §6 |
+| 8 | At most one HELD reservation per (user, store, product): partial unique index; a retry gets the existing hold (200) | Reserve has no Idempotency-Key in the contract | Allow multiple holds | D | ADR 0002 §7 |
+| 9 | Orchestrated saga, checkout is the orchestrator | One visible state machine to build and explain | Choreography; sync HTTP for confirm/release (dual write); 2PC | D | ADR 0003 D3 |
+| 10 | Payment-mock: 1–8 s delay, 20% fail, 10% duplicate webhooks, max 6 retries; payment timeout 2 min; TTL 5 min; reconciliation before expiry | Bounded retries need a pull to stay correct ("push for speed, pull for correctness") | Unbounded retries | D | ADR 0003 D4 |
+| 11 | JSON events; outbox with a polling relay (100 ms); one relay per service (advisory lock) | Publish order = commit order, per-key ordering for consumers | Avro/Schema Registry; Debezium CDC; parallel relays with SKIP LOCKED (reorders a key's events) | D | ADR 0004 D5–D6 |
+| 12 | Redpanda as broker | Kafka API, lighter on an 8 GB VM | Apache Kafka KRaft; RabbitMQ; Redis Streams | C | ADR 0004 |
+| 13 | Consumers dedupe with `processed_events` in the same transaction; read model applies an event only if `version` is newer; offsets after commit | Idempotent consumers; replay-safe projection | — | C | ADR 0004 |
+| 14 | Replay script now; DLQ as stretch goal | M4 needs replay; DLQ is extra | DLQ first | D | ADR 0004 D7 |
+
+## Delivery and process (Day 1–2)
+
+| # | Date | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|---|
+| 15 | 12-21 | One EC2 VM (m7i-flex.large) + docker compose, Caddy for HTTPS, ap-south-1 | Cheapest real deployment that fits the credits; one box to reason about | ECS/EKS (cost, time) | C | STATUS → Infrastructure |
+| 16 | 12-21 | Deploy via GitHub OIDC → SSM Run Command; no SSH, ports 80/443 only; secrets in SSM Parameter Store | No long-lived keys, no open SSH | SSH deploy key | C | `.github/workflows/ci.yml`, `deploy/` |
+| 17 | 12-21 | Branch → PR → green CI → Dhanvin's explicit "merge PR #n"; never commit to `main`, never force-push | `main` is what's deployed; repo history goes public | Direct pushes | D | CLAUDE.md §2 |
+| 18 | 12-21 | Pair mode: Dhanvin designs/writes inventory + saga logic; Claude writes infra, tests, docs; `build mode` per piece | Dhanvin must defend every design | — | D | CLAUDE.md §3 |
+| 19 | 12-22 | Integration tests on Redpanda, not kafka-native | kafka-native container flaky in CI; test what we deploy | kafka-native | C | PR #3 |
+| 20 | 12-22 | No FK from reservation to stock | An FK check would lock the hot stock row on every insert | FK | D (review) | PR #5, V2 migration |
+| 21 | 12-22 | Explicit `hikari.schema` in every service | Tables resolved only because DB user name == schema name (latent `search_path` bug) | Rely on `search_path` | C | PR #6 |
+| 22 | 12-22 | Reserve = claim-then-act: `INSERT ... ON CONFLICT DO NOTHING RETURNING` first, guarded stock decrement second, `setRollbackOnly` when sold out | Idempotent retry without touching stock; a failed statement aborts a Postgres transaction, so no catch-and-continue | Catch the unique violation; stock first | D (code by C) | PR #4 |
+| 23 | 12-22 | Release = guarded `UPDATE ... RETURNING`, restock must change exactly 1 row; no-op returns `false`, not an error | Idempotent; no SELECT-then-UPDATE gap | Error on "no row" | D (code by C) | PR #4 |
+| 24 | 12-22 | `TransactionTemplate`, not `@Transactional`, for reservation logic | The rollback-only sold-out path is visible and testable | `@Transactional` | C | PR #4 |
+| 25 | 12-22 | Gateway: HS256 JWT with a shared secret + issuer check; `X-User-Id` from `sub`, client value always stripped | Simple for one gateway; never trust a client-sent identity header | RS256 + JWKS (more moving parts for one issuer) | C | PR #8 |
+| 26 | 12-22 | Eval hooks behind `EVAL_HOOKS_ENABLED`; re-seed cancels old holds **without** restock, stock first then holds | Old holds expiring later would add units on top of the new seed; holds-first misses an uncommitted reserve | Restock on re-seed; holds first | C, race fix in cloud session | PR #8 |
+| 27 | 12-22 | Production refuses to start without `JWT_SECRET` | The compose default is public: anyone could mint tokens | Fallback default | C | PR #8 |
+| 28 | 12-22 | Load test with k6; correctness (winners == stock, retry idempotent) as thresholds, latency reported separately | A slow run must not look like an oversell, and an oversell must fail the run | Count by hand afterwards | C | PR #9, `load/` |
+| 29 | 12-22 | Keep `docs/OPTIMIZATIONS.md`: observed performance issues with evidence; measure before fixing | Nothing observed gets lost before the walkthrough | — | D | PR #10 |
+| 30 | 12-22 | Keep this decision log | Retrace the whole build | — | D | this file |
+
+## Inventory: TTL sweeper and lazy expiry (Day 2, 2026-12-22)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 31 | Sweeper query: `WHERE status='HELD' AND expires_at < now() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED`, looped until a batch is short | Bounded locks and transaction length; partial index; oldest first | Unbounded "all expired rows" | D (corrected in review) | `ReservationSweeper` |
+| 32 | SELECT and its releases in **one transaction per batch**, reusing `release()` | Row locks only mean something while the transaction is open; one tested restock path | Per-row transactions after a separate SELECT (locks gone, duplicate work); set-based release (second copy of restock logic; kept as a fix if the backlog is slow) | D | `ReservationSweeper` |
+| 33 | Within a batch, release in `(store_id, product_id)` order | Two sweepers locking stock rows A,B and B,A deadlock; verified: without the sort the test hits `deadlock detected` 3/3 | — | C | `ReservationSweeper` |
+| 34 | Parallel instances via `SKIP LOCKED`; correctness from the `status='HELD'` guard | Guards give correctness, locks give efficiency; self-balancing, no coordination (unlike the outbox relay, sweeps need no ordering) | Static partitioning (hash % N); row versioning; advisory lock / ShedLock (single active instance) | D (chose after review) | `ReservationSweeper` |
+| 35 | Every 2 s (`inventory.sweeper.interval`); worst-case lag ≈ interval + drain time | Cheap on an empty backlog thanks to the partial index | Delay queue (Redis ZSET / per-hold timers) | D | `application.yml` |
+| 36 | **Lazy expiry**: readers enforce `expires_at`; the sweeper only reclaims stock. Reserve releases an expired, unswept hold of the same user inline and claims again | Otherwise the user gets a dead reservation (200) and the unique index blocks a new one until the sweep | Trust the sweeper's timing | D (design), C (code, build mode) | `JdbcReservationService` |
+| 37 | `confirm()` must check `expires_at > now()` in its guard | An expired but unswept hold must not be confirmable | — | D (accepted; build with the saga, Wed) | to do |
+| 38 | Trade-off accepted: a release that throws rolls back its whole batch, retried next run | Should be impossible (no stock row); a bad row would block its batch, visible in logs | Per-row failure isolation | D | `ReservationSweeper` |
+
+## Learning process (Day 2)
+
+| # | Date | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|---|
+| 39 | 12-22 | Drill questions use a concrete setup (rows, numbered T1/T2 timeline, isolation level) and a fixed answer shape (what blocks, what each call returns, final state), graded on mechanism / consequence / fix | Vague questions gave vague answers that couldn't be graded | Open questions ("what if two requests arrive at once?") | D | Notion Day 2 page §11 |
+| 40 | 12-22 | Each non-trivial component gets a design doc in `docs/design/` (problem, idea, choices with reasons, races as timelines, failure modes, tests, interview questions) | ADRs hold the decision; the design doc explains the mechanism for the walkthrough | Only code comments | D | `docs/design/reservation-expiry.md` |

@@ -24,8 +24,9 @@ Cloud sessions run on a fresh copy of the repo with no access to Dhanvin's PC, A
 1. Everything committed and pushed on its branch; PR opened or updated (section 2). Nothing left only on the local disk.
 2. `docs/STATUS.md` updated **in the same PR**: done / in progress / next, open PRs, and one session-log line (`YYYY-MM-DD (pc|cloud): what happened`).
 3. **Optimization backlog:** any performance or capacity issue observed in the session (slow test, latency, CPU, queueing) goes into `docs/OPTIMIZATIONS.md` with its evidence, even if it isn't fixed now.
-4. **Learning notes** in STATUS.md: concepts covered, mistakes made, what to practise. The PC session moves them into Dhanvin's growth log (`~/.claude/growth/progress.md`).
-5. **End-of-day concepts page (daily practice):** at the end of each working day, write a Notion page "Blinkut Round 2: concepts, <date>" covering every concept explored that day (the problem, the idea, the trade-off, how it showed up in this project, likely interview questions, Dhanvin's mistakes and fixes). Link it from STATUS.md. If the session can't reach Notion, write the content under "Learning notes" and the next PC session publishes it.
+4. **Decision log:** every choice made in the session (design, trade-off, tool, process) gets a row in `docs/DECISIONS.md` in the same PR: what, why, what was rejected, who decided, where it lives.
+5. **Learning notes** in STATUS.md: concepts covered, mistakes made, what to practise. The PC session moves them into Dhanvin's growth log (`~/.claude/growth/progress.md`).
+6. **End-of-day concepts page (daily practice):** at the end of each working day, write a Notion page "Blinkut Round 2: concepts, <date>" covering every concept explored that day (the problem, the idea, the trade-off, how it showed up in this project, likely interview questions, Dhanvin's mistakes and fixes). Link it from STATUS.md. If the session can't reach Notion, write the content under "Learning notes" and the next PC session publishes it.
 
 ## 2. Git workflow: branch → PR → verify → merge
 
