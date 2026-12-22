@@ -3,6 +3,7 @@ package com.blinkut.gateway.routes;
 import java.util.function.Function;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.servlet.function.ServerRequest;
 
 /**
@@ -22,8 +23,11 @@ public final class UserHeaderFilter {
             return ServerRequest.from(request)
                     .headers(h -> {
                         h.remove(USER_ID);
-                        if (auth != null && auth.isAuthenticated()) {
-                            h.set(USER_ID, auth.getName()); // JwtAuthenticationToken: name = sub
+                        // Only a validated JWT sets a user. On permitAll routes (webhook, eval) Spring puts an
+                        // AnonymousAuthenticationToken here, which also says isAuthenticated() == true and is
+                        // named "anonymousUser": that must never reach a service as a user id.
+                        if (auth instanceof JwtAuthenticationToken jwt && jwt.isAuthenticated()) {
+                            h.set(USER_ID, jwt.getName()); // name = sub
                         }
                     })
                     .build();

@@ -95,7 +95,7 @@ services:
     <<: *app
     build: { context: ., args: { MODULE: gateway } }
     image: ghcr.io/dhanvin018/blinkut-gateway:${TAG:-local}
-    environment: { <<: *app-env, INVENTORY_URL: "http://inventory-service:8082" }
+    environment: { <<: *app-env, INVENTORY_URL: "http://inventory-service:8082", CHECKOUT_URL: "http://checkout-service:8083" }
     ports: ["8080:8080"]
 
   catalog-service:
@@ -119,6 +119,8 @@ services:
       DB_USER: checkout
       DB_PASSWORD: "${CHECKOUT_DB_PASSWORD:-checkout}"
       PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-}"
+      INVENTORY_URL: "http://inventory-service:8082"
+      PAYMENT_URL: "http://payment-mock:8084"
 
   payment-mock:
     <<: *app

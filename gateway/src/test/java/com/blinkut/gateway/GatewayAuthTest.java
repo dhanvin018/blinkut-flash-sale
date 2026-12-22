@@ -38,7 +38,7 @@ import org.springframework.web.client.RestClient;
                 "auth.jwt.secret=test-secret-test-secret-test-secret-42"})
 class GatewayAuthTest {
 
-    record Forwarded(String path, String userId, String body) {}
+    record Forwarded(String method, String path, String userId, String body, String signature, String idemKey) {}
 
     record Resp(int status, String body) {}
 
@@ -48,6 +48,8 @@ class GatewayAuthTest {
     @DynamicPropertySource
     static void inventoryUrl(DynamicPropertyRegistry registry) {
         registry.add("services.inventory-url", () -> "http://localhost:" + inventory.getAddress().getPort());
+        // The same recorder stands in for checkout: tests assert on the forwarded path.
+        registry.add("services.checkout-url", () -> "http://localhost:" + inventory.getAddress().getPort());
     }
 
     @AfterAll
@@ -123,12 +125,66 @@ class GatewayAuthTest {
     }
 
     @Test
+    void checkoutAndOrdersNeedATokenAndCarryTheUserAndIdempotencyKey() {
+        assertThat(checkout(null).status()).isEqualTo(401);
+        int anonymousGet = http.get().uri("/api/orders/abc").exchange((q, r) -> r.getStatusCode().value());
+        assertThat(anonymousGet).isEqualTo(401);
+        assertThat(forwarded).isEmpty();
+
+        assertThat(checkout(tokens.issue("alice")).status()).isEqualTo(201);
+        int get = http.get().uri("/api/orders/abc").headers(h -> h.setBearerAuth(tokens.issue("alice")))
+                .exchange((q, r) -> r.getStatusCode().value());
+        assertThat(get).isEqualTo(201); // whatever the fake answers: forwarded, not blocked
+        assertThat(forwarded).hasSize(2);
+        assertThat(forwarded.get(0)).satisfies(f -> {
+            assertThat(f.path()).isEqualTo("/api/checkout");
+            assertThat(f.userId()).isEqualTo("alice");
+            assertThat(f.idemKey()).isEqualTo("key-1");
+        });
+        assertThat(forwarded.get(1)).satisfies(f -> {
+            assertThat(f.method()).isEqualTo("GET");
+            assertThat(f.path()).isEqualTo("/api/orders/abc");
+            assertThat(f.userId()).isEqualTo("alice");
+        });
+    }
+
+    @Test
+    void webhookNeedsNoTokenKeepsTheRawBodyAndSignatureAndDropsASpoofedUser() {
+        String raw = "{ \"orderId\" : \"o1\",\n  \"type\":\"payment.succeeded\" }"; // odd spacing on purpose
+        int status = http.post().uri("/api/payments/webhook")
+                .headers(h -> {
+                    h.set("X-Signature", "t=1,v1=abc");
+                    h.set("X-User-Id", "mallory");
+                })
+                .contentType(MediaType.APPLICATION_JSON).body(raw)
+                .exchange((q, r) -> r.getStatusCode().value());
+
+        assertThat(status).isEqualTo(201); // the fake's answer: forwarded without a token
+        assertThat(forwarded).singleElement().satisfies(f -> {
+            assertThat(f.path()).isEqualTo("/api/payments/webhook");
+            assertThat(f.body()).as("byte-for-byte, or the HMAC breaks").isEqualTo(raw);
+            assertThat(f.signature()).isEqualTo("t=1,v1=abc");
+            assertThat(f.userId()).isNull();
+        });
+    }
+
+    @Test
     void unknownRoutesAreDenied() {
         int status = http.get().uri("/actuator/env").exchange((req, res) -> res.getStatusCode().value());
         assertThat(status).isIn(401, 403);
     }
 
     // --- helpers -------------------------------------------------------------------------
+
+    private Resp checkout(String token) {
+        return http.post().uri("/api/checkout")
+                .headers(h -> {
+                    if (token != null) h.setBearerAuth(token);
+                    h.set("Idempotency-Key", "key-1");
+                })
+                .contentType(MediaType.APPLICATION_JSON).body("{\"reservation_id\":\"r1\"}")
+                .exchange((req, res) -> new Resp(res.getStatusCode().value(), ""));
+    }
 
     private Resp reserve(String token, String spoofedUserId) {
         return post("/api/cart/reserve", token, "{\"store_id\":\"s1\",\"product_id\":\"p1\",\"qty\":1}",
@@ -164,8 +220,9 @@ class GatewayAuthTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/", exchange -> {
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                forwarded.add(new Forwarded(exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("X-User-Id"), body));
+                var h = exchange.getRequestHeaders();
+                forwarded.add(new Forwarded(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        h.getFirst("X-User-Id"), body, h.getFirst("X-Signature"), h.getFirst("Idempotency-Key")));
                 boolean seed = exchange.getRequestURI().getPath().equals("/internal/eval/seed");
                 byte[] out = seed ? new byte[0]
                         : "{\"reservation_id\":\"00000000-0000-0000-0000-000000000001\"}".getBytes(StandardCharsets.UTF_8);

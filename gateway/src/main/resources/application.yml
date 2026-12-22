@@ -38,6 +38,7 @@ auth:
 
 services:
   inventory-url: ${INVENTORY_URL:http://localhost:8082}
+  checkout-url: ${CHECKOUT_URL:http://localhost:8083}
 
 eval:
   hooks:
