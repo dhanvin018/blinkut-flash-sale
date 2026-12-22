@@ -95,6 +95,7 @@ services:
     <<: *app
     build: { context: ., args: { MODULE: gateway } }
     image: ghcr.io/dhanvin018/blinkut-gateway:${TAG:-local}
+    environment: { <<: *app-env, INVENTORY_URL: "http://inventory-service:8082" }
     ports: ["8080:8080"]
 
   catalog-service:

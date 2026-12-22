@@ -20,10 +20,10 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- none (docs/status-day2: this update)
+- feat/reserve-api: reserve endpoint end to end (gateway JWT → X-User-Id → inventory), POST /api/eval/setup, re-seed cancels old holds. Awaiting Dhanvin's review.
 
 ## In progress
-- Claude: `feat/reserve-api`: reserve endpoint (inventory controller + gateway route `POST /api/cart/reserve` → 201 / 409 sold out / 400), gateway JWT check forwarding `X-User-Id` (ADR 0001 D2), `POST /api/eval/setup` seeding stock behind `EVAL_HOOKS_ENABLED`.
+- Claude: `feat/reserve-api` (PR open): `POST /api/cart/reserve` → 201 new / 200 existing hold / 409 sold out / 400 invalid / 401 no token; gateway validates HS256 JWT (JWT_SECRET) and sets X-User-Id from `sub`, stripping any client value; `POST /api/eval/setup` mints users + tokens and seeds stock via `/internal/eval/seed`. Local e2e on docker compose: 5 units, 50 concurrent users → 5×201, 45×409, available 0.
 - Dhanvin: design the TTL sweeper (ADR 0002 §5): scheduled `SELECT ... WHERE status='HELD' AND expires_at < now() FOR UPDATE SKIP LOCKED LIMIT n` → `release(id, EXPIRED)`. Open question: why SKIP LOCKED if release() is already guarded, and what breaks if the SELECT and the releases run in different transactions?
 - Dhanvin: design `confirm()` (guarded HELD → CONFIRMED), needed by the saga on Wed.
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item; needed Wed).
@@ -49,6 +49,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Session log
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
+- 2026-12-22 (pc, later): reserve API + gateway auth + eval hook on feat/reserve-api; found the Spring Security /error trap (validation 400 shown as 401) and the re-seed trap (old holds expiring on top of new stock).
 - 2026-12-22 (pc): start-of-day checks green. Merged PRs #3–#6: Redpanda in tests, V2 schema, explicit connection schema (latent search_path bug: tables were found only because DB user name == schema name), guarded reserve + release with the concurrency spec green. Warm-up drill: Q4 mechanism right (missed restock-in-same-tx + phantom stock), Q7 fixes right (missed the failure chain and bucketed stock).
 
 ## Learning notes
