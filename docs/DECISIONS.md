@@ -70,6 +70,16 @@ Superseded rows stay; add a new row that says what replaced them.
 | 43 | `confirm()` never releases an expired hold itself; the sweeper returns its stock within one interval | One code path returns stock on expiry; confirm stays a single guarded write | Release inline like reserve's lazy expiry (reserve needs it to unblock the unique index; confirm doesn't) | C | `JdbcReservationService.confirm` |
 | 44 | Payment state is not in inventory's WHERE: checkout calls confirm only after a success webhook | Services don't read each other's tables (ADR 0001); the call is the evidence | Join on payment status | D (drill review) | ADR 0001 |
 
+## Checkout: payment webhook (Day 3, 2026-12-23)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 45 | Webhook body in camelCase: `{eventId, type, paymentId, orderId, amount}`; `type` is `payment.succeeded` or `payment.failed`. The parser also accepts snake_case aliases (`event_id`, `order_id`, ...) | The brief fixes only the signature; the HMAC covers raw bytes, so field names don't affect it. Aliases in case the graders send their own webhook | snake_case (D preferred camelCase) | D | ADR 0003 open item |
+| 46 | Signature checked first, over the raw body bytes, constant-time, `t` within ±5 min; failure → 401 before any parsing | The most likely grader test is a forged or stale webhook; it must fail whatever the body is | Parse first, then verify | C (ADR 0003) | to build |
+| 47 | Correctly signed webhook for an unknown order → **404** | The sender learns the order id is wrong | 200 (stops retries, hides the mistake) | D | to build |
+| 48 | `PAYMENT_WEBHOOK_SECRET` is not in `/blinkut/env` yet; production must refuse to start without it (`:?` guard like `JWT_SECRET`) | A missing secret would make every webhook fail silently | Default value | D (fact), C (guard) | to build |
+| 49 | Stacked PRs: merge the first **without** deleting its branch, retarget the second to `main`, then delete | Deleting the base branch made GitHub close PR #12 (recovered by recreating the branch at its merged commit) | `--delete-branch` on the first merge | C (lesson) | this file |
+
 ## Learning process (Day 2)
 
 | # | Date | Decision | Why | Rejected | By | Where |

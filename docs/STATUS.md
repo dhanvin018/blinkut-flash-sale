@@ -31,21 +31,47 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/ttl-sweeper (PR #11): TTL sweeper, lazy expiry on reserve, `docs/DECISIONS.md`, design doc `docs/design/reservation-expiry.md`. Awaiting Dhanvin's review.
-- feat/reservation-confirm (PR stacked on #11): `confirm()` + tests. Merge after #11.
+- docs/next-items: this backlog, O4 (sweeper), webhook decisions #45-#49.
 
-## In progress
-- Dhanvin: decide the webhook body field names and unknown-order response (404 vs 200); the brief gives only the `X-Signature` scheme.
-- Dhanvin: retest drill: duplicate confirm at 10:05:01 after a successful one at 10:04:58.
+## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
+**Wed 12-23: M3 checkout saga** (ADR 0003)
+1. D: put `PAYMENT_WEBHOOK_SECRET` into SSM `/blinkut/env` himself (Claude never reads or prints that parameter). C: `:?` guard in `docker-compose.prod.yml` + pass to checkout and payment-mock.
+2. C: payment-mock: create payment (idempotent on order id), signed webhook after 1-8 s, 20% fail, 10% duplicate, retry up to 6 with backoff, `GET` status (reconciliation), `POST /internal/payments/{id}/refund`.
+3. C: webhook endpoint `POST /api/payments/webhook`: raw-body HMAC, constant-time, +/-5 min, 401 first; camelCase body + snake_case aliases; dedupe on `eventId`; 404 unknown order; gateway `permitAll` for this path.
+4. C: `POST /api/checkout` plumbing: `Idempotency-Key` (same key + same body → stored response, different body → 422, in progress → 409), `orders.reservation_id` UNIQUE, owner check; `GET /api/orders/:id` (owner-scoped, 404 otherwise). Flyway V2 in checkout.
+5. **Decision needed (D):** checkout → inventory confirm/release goes through the broker (ADR 0003 step 3), which needs the outbox relay (planned Thu). Pull a minimal relay forward to today, or a temporary internal HTTP call replaced Thu?
+6. D: saga transitions + compensation: PAYMENT_PENDING → PAID → CONFIRMED; → FAILED (release); timeout job with reconciliation (2 min) → EXPIRED; late success → REFUNDING → CANCELLED.
+7. C: tests: happy path, duplicate webhook, failed payment, timeout, late success after expiry → refund, same reservation with two Idempotency-Keys → one order.
 
-## Next
-- Wed morning (before the saga): Day 2 page practice Q1-Q3 (row-lock waits, the weak spot); review + merge PR #11; confirm() design.
-- Before Fri: measure O1 in [docs/OPTIMIZATIONS.md](OPTIMIZATIONS.md) (pg wait events / Hikari pending / CPU during a hammer run) instead of guessing.
-- Wed: checkout saga + payment mock + webhook signature + idempotency (ADR 0003).
-- Thu (remote, Dhanvin travelling): outbox relay + consumers + catalog read model + replay script (ADR 0004).
-- Fri: ADR 0005 (waiting room + rate limits, M5), spike protection (429 + Retry-After), caching.
-- Sat: observability + AI ops, k6 load test on the deployment, deploy hardening. Repo public Sat night + ruleset on `main`.
-- Sun: docs, OpenAPI, README, walkthrough prep, drill Q7 redo. Deadline 23:59.
+**Thu 12-24 (remote): M4 events** (ADR 0004)
+8. C: outbox relay (single instance, ordered per key) + event schemas documented.
+9. D: idempotent consumers (dedupe table): inventory on OrderPaid/OrderFailed/OrderExpired, checkout on ReservationConfirmed/Rejected.
+10. C: catalog read model fed by stock events → `GET /api/stores/:storeId/products` (M1 contract), updated within seconds; replay script.
+
+**Fri 12-25: M5 spike protection** (ADR 0005 to write first)
+11. C: measure O1 first (pg wait events, Hikari pending, CPU during a hammer).
+12. D+C: ADR 0005; rate limit + concurrency limit → 429 + Retry-After on reserve; sold-out short-circuit (O1 fix 1); waiting room for flash products; caching with invalidation from events; catalog stays up when inventory is slow (timeouts/circuit breaker).
+
+**Sat 12-26: M6 + M7**
+13. C: correlation IDs across HTTP and events, RED metrics, dashboard.
+14. C: AI ops MCP server answering "why did checkout errors spike at 20:03?" from logs + metrics.
+15. C: k6 rerun on the deployment incl. the checkout flow: RPS, p95, error rate, oversell 0.
+16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
+
+**Sun 12-27: M1 docs + submission**
+17. C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.
+18. D: walkthrough prep (consistency model, hardest race, broker choice, what breaks first at 10x); drill retest (row-lock waits, confirm).
+19. Submit before 23:59.
+
+**Learning (daily)**
+- D: Day 2 practice Q1-Q3 (still open). Day 3 Notion concepts page tonight (C).
+
+**Housekeeping**
+- C: `chore/` bump `actions/checkout` + `actions/setup-java` (Node 20 deprecation).
+- After grading: `EVAL_HOOKS_ENABLED` off; clean `hammer-*` rows (O3); ask before deleting AWS resources. GHCR token expires ~2027-01-20.
+
+**After everything is complete**
+- O4: a more sophisticated sweeper ([OPTIMIZATIONS.md](OPTIMIZATIONS.md)), scope defined by Dhanvin.
 
 ## Plan for the week
 | Day | Goal |
@@ -59,6 +85,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-23 (pc, midday): merged PR #11 (merge commit) and #12 (squash), both deploys green, health UP. #12 was closed by GitHub when #11's branch was deleted; recovered (DECISIONS #49). Retest passed. Webhook body decided (camelCase + aliases, 404 unknown order). Wrote the full backlog; O4 sweeper deferred.
 - 2026-12-23 (pc): status check (on track but M3-M7 ahead); webhook contract read (signature only, body ours); explained webhook + confirm; confirm drill 1.5/4; built `confirm()` in build mode with tests and mutation checks; DECISIONS #41-#44.
 - 2026-12-22 (pc, wrap-up): sweeper design doc, Day 2 Notion concepts page, growth log + weak spot (row-lock waits), DECISIONS #39-40.
 - 2026-12-22 (pc, night): merged PR #10. Sweeper design review (Dhanvin's 5 answers → corrected: condition backwards, missing status guard, unbounded; per-batch transaction chosen); build mode for the sweeper; found the reserve dead-hold gap and the two-sweeper deadlock. Started the decision log.
@@ -86,3 +113,5 @@ _(cloud sessions add notes here; the PC session moves them into the growth log. 
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
 
 - 2026-12-23 (pc): confirm drill 1.5/4. Q1 put payment status in inventory's WHERE (it lives in checkout's table, ADR 0001) and left out `expires_at > now()`. Q2 'returns nothing': right that nothing changes, but the saga needs to know *why* 0 rows (duplicate → fine, expired/released → refund) → result type. Q3 right (stock untouched). Q4 answered the happy path (CONFIRMED, 0, 200) for a webhook 3 s after expiry: correct is Rejected EXPIRED, available back to 1 after the sweep, order → REFUNDING. Pattern: **assumed the state instead of reading what the guard checks** (cousin of the row-lock weak spot).
+
+- 2026-12-23 (pc): retest passed: duplicate confirm at 10:05:01 is acknowledged without change (`AlreadyConfirmed`), `available` unchanged. Note the trap it avoided: the hold is past `expires_at` by then, but expiry only matters for HELD rows; a CONFIRMED hold is final.
