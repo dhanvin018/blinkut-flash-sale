@@ -47,3 +47,7 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:logstash}
+
+eval:
+  hooks:
+    enabled: ${EVAL_HOOKS_ENABLED:false}
