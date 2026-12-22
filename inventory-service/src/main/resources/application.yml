@@ -10,6 +10,8 @@ spring:
     password: ${DB_PASSWORD:inventory}
     hikari:
       maximum-pool-size: ${DB_POOL:10}
+      # Unqualified table names resolve to this schema for any login (not only when user == schema name).
+      schema: inventory
   flyway:
     schemas: inventory
     default-schema: inventory

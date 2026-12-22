@@ -3,6 +3,7 @@
 Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
 ## Done
+- 2026-12-22: tests on Redpanda (PR #3); V2 stock + reservation migration, reviewed by Dhanvin, deployed (PR #5).
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
 - 2026-12-21: AWS VM, security group, IAM role and Elastic IP created; first CI deploy green, health check public over HTTPS.
 - 2026-12-21: ADRs 0001-0004 Accepted. 0001: inventory on its own Postgres, rest share pg-main (schema + role each); gateway checks JWT, services trust X-User-Id on the internal network. 0003: orchestration, payment-mock 1-8 s delay / 20% fail / 10% duplicate / max 6 retries, payment timeout 2 min, TTL 5 min, reconciliation before expiry, unique reservation_id. 0004: JSON events, polling relay, replay script; DLQ stretch.
@@ -18,8 +19,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/inventory-schema: V2 stock + reservation migration (written by Claude at Dhanvin's request, awaiting his review)
-- fix/testcontainers-redpanda: tests use Redpanda instead of kafka-native (flaky container start on CI, 2026-12-21; test what we deploy)
+- fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
 
 ## In progress
 - V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
@@ -48,7 +48,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
 
 ## Session log
-- 2026-12-22 (pc): start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
+- 2026-12-22 (pc): found latent search_path bug (tables found only because DB user name == schema name); fixed explicitly. Start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
 
 ## Learning notes
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
