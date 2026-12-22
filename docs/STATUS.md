@@ -18,10 +18,11 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
+- feat/inventory-schema: V2 stock + reservation migration (written by Claude at Dhanvin's request, awaiting his review)
 - fix/testcontainers-redpanda: tests use Redpanda instead of kafka-native (flaky container start on CI, 2026-12-21; test what we deploy)
 
 ## In progress
-- Dhanvin (Tue morning): `V2__stock_and_reservation.sql` in inventory-service (ADR 0002 §1, §5, §7), on a `feat/` branch.
+- V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
 
 ## Next
