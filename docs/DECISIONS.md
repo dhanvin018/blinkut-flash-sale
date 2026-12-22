@@ -58,8 +58,17 @@ Superseded rows stay; add a new row that says what replaced them.
 | 34 | Parallel instances via `SKIP LOCKED`; correctness from the `status='HELD'` guard | Guards give correctness, locks give efficiency; self-balancing, no coordination (unlike the outbox relay, sweeps need no ordering) | Static partitioning (hash % N); row versioning; advisory lock / ShedLock (single active instance) | D (chose after review) | `ReservationSweeper` |
 | 35 | Every 2 s (`inventory.sweeper.interval`); worst-case lag ≈ interval + drain time | Cheap on an empty backlog thanks to the partial index | Delay queue (Redis ZSET / per-hold timers) | D | `application.yml` |
 | 36 | **Lazy expiry**: readers enforce `expires_at`; the sweeper only reclaims stock. Reserve releases an expired, unswept hold of the same user inline and claims again | Otherwise the user gets a dead reservation (200) and the unique index blocks a new one until the sweep | Trust the sweeper's timing | D (design), C (code, build mode) | `JdbcReservationService` |
-| 37 | `confirm()` must check `expires_at > now()` in its guard | An expired but unswept hold must not be confirmable | — | D (accepted; build with the saga, Wed) | to do |
+| 37 | `confirm()` must check `expires_at > now()` in its guard | An expired but unswept hold must not be confirmable | — | D (accepted), C (code, build mode, 12-23) | `JdbcReservationService.confirm` |
 | 38 | Trade-off accepted: a release that throws rolls back its whole batch, retried next run | Should be impossible (no stock row); a bad row would block its batch, visible in logs | Per-row failure isolation | D | `ReservationSweeper` |
+
+## Inventory: confirm (Day 3, 2026-12-23)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 41 | `confirm()` returns a sealed `ConfirmResult` (Confirmed / AlreadyConfirmed / Rejected(EXPIRED or RELEASED) / NotFound), not a boolean | "0 rows" has two causes with opposite reactions: a duplicate is success, a rejection means refund | `boolean` like `release()` (fine there: the caller does the same thing either way) | D (agreed after the drill review), C (code) | `ConfirmResult` |
+| 42 | On 0 rows, one plain SELECT of the status explains why, in the same transaction, without a lock | The guard already decided; CONFIRMED/RELEASED are terminal and `now()` is fixed per transaction, so the answer can't flip | `SELECT ... FOR UPDATE` first (an extra lock on every confirm) | C | `JdbcReservationService.confirm` |
+| 43 | `confirm()` never releases an expired hold itself; the sweeper returns its stock within one interval | One code path returns stock on expiry; confirm stays a single guarded write | Release inline like reserve's lazy expiry (reserve needs it to unblock the unique index; confirm doesn't) | C | `JdbcReservationService.confirm` |
+| 44 | Payment state is not in inventory's WHERE: checkout calls confirm only after a success webhook | Services don't read each other's tables (ADR 0001); the call is the evidence | Join on payment status | D (drill review) | ADR 0001 |
 
 ## Learning process (Day 2)
 

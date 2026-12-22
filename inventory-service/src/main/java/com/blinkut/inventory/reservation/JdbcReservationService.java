@@ -181,6 +181,51 @@ public class JdbcReservationService implements ReservationService {
         return Boolean.TRUE.equals(released);
     }
 
+    /**
+     * Guarded HELD → CONFIRMED. Design: Dhanvin and Claude (drill review 2026-12-23); code by Claude in
+     * build mode. Spec: {@code ReservationConfirmTest}.
+     */
+    @Override
+    public ConfirmResult confirm(UUID reservationId) {
+        return tx.execute(status -> {
+            // 1. The rule lives in the WHERE, as in release(): only a live hold can be confirmed.
+            //    status = 'HELD': a concurrent release/sweep/confirm that locked the row first wins; this
+            //    UPDATE waits for its lock, re-checks the WHERE on the committed row (EvalPlanQual), 0 rows.
+            //    expires_at > now(): an expired hold is dead even if the sweeper hasn't run (DECISIONS #37);
+            //    confirming it would sell a unit the sweeper is about to put back on sale.
+            int updated = jdbc.sql("""
+                    UPDATE reservation
+                       SET status = 'CONFIRMED', updated_at = now()
+                     WHERE id = :id AND status = 'HELD' AND expires_at > now()
+                    """)
+                    .param("id", reservationId)
+                    .update();
+            if (updated == 1) {
+                // TODO outbox (Thu): ReservationConfirmed here (ReservationConfirmRejected on the Rejected
+                //      paths below), in this same transaction.
+                return new ConfirmResult.Confirmed(reservationId);
+            }
+
+            // 2. 0 rows: the guard has already decided, this read only explains why. No lock needed: a
+            //    row that isn't a live HELD can never become one again (CONFIRMED and RELEASED are terminal,
+            //    and now() is fixed for the whole transaction, so "expired" can't flip back either).
+            Optional<String> current = jdbc.sql("SELECT status FROM reservation WHERE id = :id")
+                    .param("id", reservationId)
+                    .query(String.class)
+                    .optional();
+            if (current.isEmpty()) {
+                return new ConfirmResult.NotFound(reservationId);
+            }
+            return switch (current.get()) {
+                case "CONFIRMED" -> new ConfirmResult.AlreadyConfirmed(reservationId);
+                case "RELEASED" -> new ConfirmResult.Rejected(reservationId, ConfirmResult.Why.RELEASED);
+                // Still HELD after a 0-row guarded update → past expires_at (the only other condition).
+                // Not released here: the sweeper returns the stock within one interval (ADR 0002 §5).
+                default -> new ConfirmResult.Rejected(reservationId, ConfirmResult.Why.EXPIRED);
+            };
+        });
+    }
+
     /** A HELD reservation found on the conflict path, and whether its TTL has passed. */
     private record ExistingHold(UUID id, boolean expired) {}
 

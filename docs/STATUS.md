@@ -10,6 +10,7 @@ Read this first in a cloud session.
 - **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
+- 2026-12-23: **`confirm()`** (on `feat/reservation-confirm`, stacked on PR #11): guarded `HELD → CONFIRMED WHERE status='HELD' AND expires_at > now()`, returns a sealed `ConfirmResult` (Confirmed / AlreadyConfirmed / Rejected EXPIRED|RELEASED / NotFound). `ReservationConfirmTest` 7/7 (incl. 50 duplicate confirms → 1 winner, confirm racing release on 100 holds → exactly one wins each). Code by Claude in build mode. Not yet called by anything (saga next). Webhook contract received: body not specified, only `X-Signature`.
 - 2026-12-22: **TTL sweeper** (on `feat/ttl-sweeper`): batches of 100, `FOR UPDATE SKIP LOCKED`, one transaction per batch reusing `release()`, releases sorted by item (without it, 4 parallel sweepers deadlock 3/3), every 2 s. **Lazy expiry** in reserve: an expired, unswept hold of the same user is released inline and a new hold claimed. `ReservationSweeperTest` 4/4. Design by Dhanvin, code by Claude (build mode). `docs/DECISIONS.md` started (38 decisions back to Day 1).
 - 2026-12-22: **Reserve API live** (PR #8): gateway HS256 JWT → X-User-Id (client value stripped) → inventory; `POST /api/eval/setup`; re-seed sets stock first, then cancels holds (race fixed in the cloud session, test-first). Production requires `JWT_SECRET`. Merged remote branches deleted.
 - 2026-12-22: **k6 hammer on the live site:** 100/10, 300/30, 500/50, 1000/100 users/units → exactly STOCK winners, 0 oversell, 0 errors, every retry idempotent. p95 1.2 s → 7.7 s as the crowd grows: server-side queueing (see `load/README.md`).
@@ -31,10 +32,11 @@ Read this first in a cloud session.
 
 ## Open PRs
 - feat/ttl-sweeper (PR #11): TTL sweeper, lazy expiry on reserve, `docs/DECISIONS.md`, design doc `docs/design/reservation-expiry.md`. Awaiting Dhanvin's review.
+- feat/reservation-confirm (PR stacked on #11): `confirm()` + tests. Merge after #11.
 
 ## In progress
-- Dhanvin: design `confirm()` (guarded HELD → CONFIRMED, plus `expires_at > now()`), needed by the saga on Wed.
-- Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item; needed Wed).
+- Dhanvin: decide the webhook body field names and unknown-order response (404 vs 200); the brief gives only the `X-Signature` scheme.
+- Dhanvin: retest drill: duplicate confirm at 10:05:01 after a successful one at 10:04:58.
 
 ## Next
 - Wed morning (before the saga): Day 2 page practice Q1-Q3 (row-lock waits, the weak spot); review + merge PR #11; confirm() design.
@@ -57,6 +59,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-23 (pc): status check (on track but M3-M7 ahead); webhook contract read (signature only, body ours); explained webhook + confirm; confirm drill 1.5/4; built `confirm()` in build mode with tests and mutation checks; DECISIONS #41-#44.
 - 2026-12-22 (pc, wrap-up): sweeper design doc, Day 2 Notion concepts page, growth log + weak spot (row-lock waits), DECISIONS #39-40.
 - 2026-12-22 (pc, night): merged PR #10. Sweeper design review (Dhanvin's 5 answers → corrected: condition backwards, missing status guard, unbounded; per-batch transaction chosen); build mode for the sweeper; found the reserve dead-hold gap and the two-sweeper deadlock. Started the decision log.
 - 2026-12-22 (pc, evening): merged PR #9 on Dhanvin's approval. Started `docs/OPTIMIZATIONS.md` at his request (O1 hot-row latency from the hammer). Drill: why a sold-out reserve waits for the lock: reason right (must not decide on stale data), line wrong (named `claimed.isEmpty()`, the waiting statement is the guarded UPDATE).
@@ -81,3 +84,5 @@ Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d8
 _(cloud sessions add notes here; the PC session moves them into the growth log. Moved up to 2026-12-22.)_
 - 2026-12-22 (cloud): re-seed race: an UPDATE doesn't see or wait for another transaction's uncommitted INSERT; take the lock everyone goes through (stock row) before looking at holds; invariant: available + held = seeded. Dhanvin wasn't sure at first, explained in detail. `setRollbackOnly` on the sold-out path: answered correctly. Concurrent duplicate reserve: said B does nothing, and rolls back if A does. Correct: B's INSERT ... ON CONFLICT waits for A; A commits → B returns the existing hold (200); A rolls back → B's insert goes in and B tries the stock itself. Practise this one again.
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
+
+- 2026-12-23 (pc): confirm drill 1.5/4. Q1 put payment status in inventory's WHERE (it lives in checkout's table, ADR 0001) and left out `expires_at > now()`. Q2 'returns nothing': right that nothing changes, but the saga needs to know *why* 0 rows (duplicate → fine, expired/released → refund) → result type. Q3 right (stock untouched). Q4 answered the happy path (CONFIRMED, 0, 200) for a webhook 3 s after expiry: correct is Rejected EXPIRED, available back to 1 after the sweep, order → REFUNDING. Pattern: **assumed the state instead of reading what the guard checks** (cousin of the row-lock weak spot).
