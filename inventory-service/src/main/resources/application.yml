@@ -48,6 +48,14 @@ logging:
     format:
       console: ${LOG_FORMAT:logstash}
 
+inventory:
+  reservation:
+    ttl: ${RESERVATION_TTL:PT5M}
+  sweeper:
+    enabled: ${SWEEPER_ENABLED:true}
+    interval: ${SWEEPER_INTERVAL:PT2S}
+    batch-size: ${SWEEPER_BATCH:100}
+
 eval:
   hooks:
     enabled: ${EVAL_HOOKS_ENABLED:false}

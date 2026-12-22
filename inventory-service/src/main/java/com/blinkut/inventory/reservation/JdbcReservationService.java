@@ -85,17 +85,27 @@ public class JdbcReservationService implements ReservationService {
             // 2. A retry: hand back the existing hold, stock untouched. A new statement sees the latest
             //    committed rows (READ COMMITTED), so it sees the hold that caused the conflict, unless it
             //    was released or confirmed in the meantime → null → caller retries the claim.
-            return jdbc.sql("""
-                    SELECT id FROM reservation
+            Optional<ExistingHold> existing = jdbc.sql("""
+                    SELECT id, expires_at <= now() AS expired FROM reservation
                      WHERE user_id = :user AND store_id = :store AND product_id = :product AND status = 'HELD'
                     """)
                     .param("user", userId)
                     .param("store", storeId)
                     .param("product", productId)
-                    .query(UUID.class)
-                    .optional()
-                    .<ReserveResult>map(id -> new ReserveResult.Reserved(id, true))
-                    .orElse(null);
+                    .query((rs, n) -> new ExistingHold(rs.getObject("id", UUID.class), rs.getBoolean("expired")))
+                    .optional();
+            if (existing.isEmpty()) {
+                return null;
+            }
+            if (existing.get().expired()) {
+                // Lazy expiry (design by Dhanvin, 2026-12-22): the hold is past its TTL but the sweeper
+                // hasn't run yet. Handing it back would give the user a dead reservation (200), and the
+                // unique index would block a new one until the sweep. Release it here (guarded, joins
+                // this transaction, returns its stock) and let the caller claim again.
+                release(existing.get().id(), ReleaseReason.EXPIRED);
+                return null;
+            }
+            return new ReserveResult.Reserved(existing.get().id(), true);
         }
 
         // 3. We own the claim: guarded decrement. Waiters on the row lock re-check the WHERE against the
@@ -170,6 +180,9 @@ public class JdbcReservationService implements ReservationService {
         });
         return Boolean.TRUE.equals(released);
     }
+
+    /** A HELD reservation found on the conflict path, and whether its TTL has passed. */
+    private record ExistingHold(UUID id, boolean expired) {}
 
     /** The fields of a released reservation needed to give its stock back. */
     private record HeldItem(int qty, String storeId, String productId) {}
