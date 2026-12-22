@@ -19,8 +19,6 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Open PRs
 - fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
-- feat/inventory-schema: V2 stock + reservation migration (written by Claude at Dhanvin's request, awaiting his review)
-- fix/testcontainers-redpanda: tests use Redpanda instead of kafka-native (flaky container start on CI, 2026-12-21; test what we deploy)
 
 ## In progress
 - V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
