@@ -10,6 +10,7 @@ Read this first in a cloud session.
 - **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
+- 2026-12-23: **Payment mock** (`feat/payment-mock`): idempotent create on order id, 1-8 s delay, 20% fail, 10% duplicate webhooks, signed `X-Signature`, retries ≤6 with backoff + jitter, status/by-order/cancel/refund endpoints, guarded transitions. 13 tests, mutation-checked. Prod compose refuses to start without `PAYMENT_WEBHOOK_SECRET`. Design doc `docs/design/payment-mock.md`. Code by Claude (build mode).
 - 2026-12-23: **`confirm()`** (on `feat/reservation-confirm`, stacked on PR #11): guarded `HELD → CONFIRMED WHERE status='HELD' AND expires_at > now()`, returns a sealed `ConfirmResult` (Confirmed / AlreadyConfirmed / Rejected EXPIRED|RELEASED / NotFound). `ReservationConfirmTest` 7/7 (incl. 50 duplicate confirms → 1 winner, confirm racing release on 100 holds → exactly one wins each). Code by Claude in build mode. Not yet called by anything (saga next). Webhook contract received: body not specified, only `X-Signature`.
 - 2026-12-22: **TTL sweeper** (on `feat/ttl-sweeper`): batches of 100, `FOR UPDATE SKIP LOCKED`, one transaction per batch reusing `release()`, releases sorted by item (without it, 4 parallel sweepers deadlock 3/3), every 2 s. **Lazy expiry** in reserve: an expired, unswept hold of the same user is released inline and a new hold claimed. `ReservationSweeperTest` 4/4. Design by Dhanvin, code by Claude (build mode). `docs/DECISIONS.md` started (38 decisions back to Day 1).
 - 2026-12-22: **Reserve API live** (PR #8): gateway HS256 JWT → X-User-Id (client value stripped) → inventory; `POST /api/eval/setup`; re-seed sets stock first, then cancels holds (race fixed in the cloud session, test-first). Production requires `JWT_SECRET`. Merged remote branches deleted.
@@ -31,12 +32,13 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- docs/next-items: this backlog, O4 (sweeper), webhook decisions #45-#49.
+- docs/next-items (PR #13): this backlog, O4 (sweeper), webhook decisions #45-#49.
+- feat/payment-mock (stacked on #13): payment mock + prod secret guard. **Merge only after the secret is in `/blinkut/env`.**
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
-1. D: put `PAYMENT_WEBHOOK_SECRET` into SSM `/blinkut/env` himself (Claude never reads or prints that parameter). C: `:?` guard in `docker-compose.prod.yml` + pass to checkout and payment-mock.
-2. C: payment-mock: create payment (idempotent on order id), signed webhook after 1-8 s, 20% fail, 10% duplicate, retry up to 6 with backoff, `GET` status (reconciliation), `POST /internal/payments/{id}/refund`.
+1. D: put `PAYMENT_WEBHOOK_SECRET` into SSM `/blinkut/env` himself (Claude never reads or prints that parameter); **must happen before `feat/payment-mock` merges, or the deploy stops**. C: `:?` guard done (`feat/payment-mock`).
+2. ~~C: payment-mock~~ done (`feat/payment-mock`): create payment (idempotent on order id), signed webhook after 1-8 s, 20% fail, 10% duplicate, retry up to 6 with backoff, `GET` status (reconciliation), `POST /internal/payments/{id}/refund`.
 3. C: webhook endpoint `POST /api/payments/webhook`: raw-body HMAC, constant-time, +/-5 min, 401 first; camelCase body + snake_case aliases; dedupe on `eventId`; 404 unknown order; gateway `permitAll` for this path.
 4. C: `POST /api/checkout` plumbing: `Idempotency-Key` (same key + same body → stored response, different body → 422, in progress → 409), `orders.reservation_id` UNIQUE, owner check; `GET /api/orders/:id` (owner-scoped, 404 otherwise). Flyway V2 in checkout.
 5. **Decision needed (D):** checkout → inventory confirm/release goes through the broker (ADR 0003 step 3), which needs the outbox relay (planned Thu). Pull a minimal relay forward to today, or a temporary internal HTTP call replaced Thu?
@@ -85,6 +87,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-23 (pc, afternoon): built backlog items 1-2 in build mode: payment mock (13 tests, mutation-checked) and the prod `PAYMENT_WEBHOOK_SECRET` guard (verified with `docker compose config`). Fixed ADR 0003's retry window (31 s, not 63 s).
 - 2026-12-23 (pc, midday): merged PR #11 (merge commit) and #12 (squash), both deploys green, health UP. #12 was closed by GitHub when #11's branch was deleted; recovered (DECISIONS #49). Retest passed. Webhook body decided (camelCase + aliases, 404 unknown order). Wrote the full backlog; O4 sweeper deferred.
 - 2026-12-23 (pc): status check (on track but M3-M7 ahead); webhook contract read (signature only, body ours); explained webhook + confirm; confirm drill 1.5/4; built `confirm()` in build mode with tests and mutation checks; DECISIONS #41-#44.
 - 2026-12-22 (pc, wrap-up): sweeper design doc, Day 2 Notion concepts page, growth log + weak spot (row-lock waits), DECISIONS #39-40.
