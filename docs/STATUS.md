@@ -18,6 +18,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
+- feat/inventory-reserve (draft): ReservationConcurrencyTest (6 tests, the ADR 0002 spec) + ReservationService contract + StockAdmin seed; JdbcReservationService is a stub for Dhanvin. Red until his migration + implementation land.
 - docs/session-protocol: session protocol, branch → PR → verify → merge rules (awaiting Dhanvin's approval)
 
 ## In progress

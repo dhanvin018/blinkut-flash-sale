@@ -1,0 +1,34 @@
+package com.blinkut.inventory.reservation;
+
+import java.util.UUID;
+
+/**
+ * The inventory contract (ADR 0002). Every method is safe under any amount of concurrency:
+ * stock can never go below zero, and stock is returned at most once per reservation.
+ *
+ * <p>Implementation: {@link JdbcReservationService} (written by Dhanvin).
+ */
+public interface ReservationService {
+
+    /**
+     * Takes {@code qty} units of one product at one store for a user, for the reservation TTL.
+     *
+     * <ul>
+     *   <li>Enough stock: one guarded UPDATE on stock + INSERT reservation (HELD) in one transaction
+     *       → {@link ReserveResult.Reserved} with {@code existing = false}.</li>
+     *   <li>The user already holds a HELD reservation for this store + product (a retried call):
+     *       → the existing reservation, {@code existing = true}; stock is NOT taken again (ADR 0002 §7).</li>
+     *   <li>Not enough stock → {@link ReserveResult.SoldOut}; nothing is written.</li>
+     * </ul>
+     */
+    ReserveResult reserve(String userId, String storeId, String productId, int qty);
+
+    /**
+     * Moves a reservation HELD → RELEASED and returns its stock, both in one transaction, only if it
+     * was still HELD (ADR 0002 §5). Safe to call any number of times, from any number of threads.
+     *
+     * @return true if this call released it (and returned the stock); false if it was already
+     *     RELEASED or CONFIRMED, or doesn't exist
+     */
+    boolean release(UUID reservationId, ReleaseReason reason);
+}
