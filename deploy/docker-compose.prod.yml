@@ -18,6 +18,10 @@ services:
 
   gateway:
     ports: !reset []
+    environment:
+      # No fallback in production: the default in docker-compose.yml is public, so anyone could forge
+      # tokens with it. Missing or empty → compose stops before replacing any container.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET missing in /blinkut/env}
   postgres:
     ports: !reset []
   postgres-inventory:
