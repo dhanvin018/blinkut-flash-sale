@@ -5,7 +5,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 ## Handoff
 Read this first in a cloud session.
 - **Live:** `main` has reserve end to end (PR #8). https://13-234-57-88.sslip.io: `/api/eval/setup`, `/api/cart/reserve` (201/200/409/401) work. Prod `JWT_SECRET` is set (deploy would stop otherwise).
-- **Open:** PR for `test/k6-reserve-hammer` (k6 script + baseline). Merge on Dhanvin's "merge PR #n".
+- **Merged:** PR #9 k6 hammer + baseline (`load/README.md`). **Open:** optimization backlog PR. Observed performance issues go in `docs/OPTIMIZATIONS.md`.
 - **Dhanvin next:** design the TTL sweeper and `confirm()` (questions under In progress); find the webhook payload format. In a cloud session he may dictate; implementation is his unless he says `build mode`.
 - **End of day (PC):** Day 2 Notion concepts page + growth log. Topics: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
@@ -29,7 +29,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- test/k6-reserve-hammer: k6 hammer script (correctness as thresholds) + live baseline in `load/README.md`. Awaiting Dhanvin's review.
+- docs/optimization-backlog: `docs/OPTIMIZATIONS.md` (O1 hot-row latency, O2 TLS, O3 test rows) + the rule to keep it updated.
 
 ## In progress
 - Dhanvin: design the TTL sweeper (ADR 0002 §5): scheduled `SELECT ... WHERE status='HELD' AND expires_at < now() FOR UPDATE SKIP LOCKED LIMIT n` → `release(id, EXPIRED)`. Open question: why SKIP LOCKED if release() is already guarded, and what breaks if the SELECT and the releases run in different transactions?
@@ -38,7 +38,7 @@ Read this first in a cloud session.
 
 ## Next
 - Tue: end of day: Day 2 Notion concepts page + growth log.
-- Before Fri: verify the hot-row hypothesis with server metrics (pg wait events / Hikari pending during a hammer run) instead of guessing.
+- Before Fri: measure O1 in [docs/OPTIMIZATIONS.md](OPTIMIZATIONS.md) (pg wait events / Hikari pending / CPU during a hammer run) instead of guessing.
 - Wed: checkout saga + payment mock + webhook signature + idempotency (ADR 0003).
 - Thu (remote, Dhanvin travelling): outbox relay + consumers + catalog read model + replay script (ADR 0004).
 - Fri: ADR 0005 (waiting room + rate limits, M5), spike protection (429 + Retry-After), caching.
@@ -57,6 +57,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-22 (pc, evening): merged PR #9 on Dhanvin's approval. Started `docs/OPTIMIZATIONS.md` at his request (O1 hot-row latency from the hammer). Drill: why a sold-out reserve waits for the lock: reason right (must not decide on stale data), line wrong (named `claimed.isEmpty()`, the waiting statement is the guarded UPDATE).
 - 2026-12-22 (pc, evening): pulled the cloud session's PR #8 fixes, re-ran inventory tests locally (7/7 + 3/3), merged PR #8 on Dhanvin's approval, deploy green, live smoke test OK, deleted 3 merged remote branches. k6 hammer: first run caught a script bug (k6 init code runs per VU → each VU had its own store); fixed; baseline recorded.
 - 2026-12-22 (cloud): reviewed PR #8 with Dhanvin; on `feat/reserve-api`, fixed the re-seed race (stock first, then holds; test pushed first and seen failing in CI) and removed the public JWT_SECRET fallback from the production compose file. Maven Central is blocked in the cloud session, so Java tests ran in CI only.
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
@@ -70,6 +71,8 @@ Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d8
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
 
 - 2026-12-22 (pc): concurrent duplicate reserve, second try: 'B waits' right; 'B is aborted if A rolls back' wrong again: A's row vanishes, so B's insert goes in and B tries the stock itself. Same mechanism as EvalPlanQual: wait, then re-check. Third attempt tomorrow.
+
+- 2026-12-22 (pc): 'why does a sold-out reserve wait for the lock?' Reason right: it must not decide on stale data. Line wrong: named `claimed.isEmpty()` (that's the ON CONFLICT branch for an existing hold). The wait is in the guarded `UPDATE stock ... WHERE available >= :qty`: an UPDATE must lock the row to re-check its WHERE on the latest committed version (EvalPlanQual). Follow-up: a lock-free SELECT before it is safe because a stale 'sold out' only under-sells briefly, and a stale 'available' is still caught by the guarded UPDATE.
 
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
 - 2026-12-22 (cloud): re-seed race: an UPDATE doesn't see or wait for another transaction's uncommitted INSERT; take the lock everyone goes through (stock row) before looking at holds; invariant: available + held = seeded. Dhanvin wasn't sure at first, explained in detail. `setRollbackOnly` on the sold-out path: answered correctly. Concurrent duplicate reserve: said B does nothing, and rolls back if A does. Correct: B's INSERT ... ON CONFLICT waits for A; A commits → B returns the existing hold (200); A rolls back → B's insert goes in and B tries the stock itself. Practise this one again.
