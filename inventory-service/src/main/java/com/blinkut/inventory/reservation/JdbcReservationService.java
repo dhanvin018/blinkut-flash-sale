@@ -1,43 +1,123 @@
 package com.blinkut.inventory.reservation;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * DHANVIN WRITES THIS CLASS (pair mode, CLAUDE.md §3). Spec: ADR 0002 §2, §5, §7, and
- * {@code ReservationConcurrencyTest}, which must pass.
+ * Guarded reserve and release (ADR 0002 §2, §5, §7). Spec: {@code ReservationConcurrencyTest}.
  *
- * <p>Hints, not code:
- * <ul>
- *   <li>Annotate the two public methods with {@code @Transactional}: the guarded UPDATE and the
- *       INSERT (or the release UPDATE and the stock UPDATE) must commit or roll back together.</li>
- *   <li>Use {@code jdbc.sql("...").param("name", value).update()}; it returns the number of rows changed.
- *       That number is your decision (1 = it happened, 0 = it didn't), never a separate SELECT first.</li>
- *   <li>Retry idempotency (§7): what happens to your INSERT when the partial unique index fires?
- *       Order the steps so a retry never takes stock it then has to give back. Hint: look for the
- *       existing HELD reservation first, and think about why that check alone isn't enough under concurrency.</li>
- *   <li>{@code ttl} is injected below; {@code expires_at = now() + ttl}.</li>
- *   <li>Outbox events come later (Thu); leave a {@code // TODO outbox} where they'll go.</li>
- * </ul>
+ * <p>{@code reserve}: steps designed by Dhanvin (claim-then-act), code written by Claude at his
+ * request on 2026-12-22. {@code release}: Dhanvin.
+ *
+ * <p>Transactions are programmatic ({@link TransactionTemplate}) rather than {@code @Transactional}:
+ * the sold-out path returns a value instead of throwing, so it has to mark the transaction
+ * rollback-only explicitly, and that is easiest to see and test when the boundary is in the code.
  */
 @Service
 public class JdbcReservationService implements ReservationService {
 
+    /** See {@link #tryReserve}: a retry is needed only in a rare interleaving, never more than once in practice. */
+    private static final int MAX_CLAIM_ATTEMPTS = 3;
+
     private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
     private final Duration ttl;
 
-    public JdbcReservationService(JdbcClient jdbc,
+    public JdbcReservationService(JdbcClient jdbc, PlatformTransactionManager txManager,
             @Value("${inventory.reservation.ttl:PT5M}") Duration ttl) {
         this.jdbc = jdbc;
+        this.tx = new TransactionTemplate(txManager);
         this.ttl = ttl;
     }
 
     @Override
     public ReserveResult reserve(String userId, String storeId, String productId, int qty) {
-        throw new UnsupportedOperationException("TODO Dhanvin: guarded reserve, ADR 0002 §2 and §7");
+        if (qty <= 0) {
+            throw new IllegalArgumentException("qty must be positive, was " + qty);
+        }
+        for (int attempt = 1; attempt <= MAX_CLAIM_ATTEMPTS; attempt++) {
+            ReserveResult result = tx.execute(status -> tryReserve(status, userId, storeId, productId, qty));
+            if (result != null) {
+                return result;
+            }
+        }
+        throw new IllegalStateException("could not claim or find a hold for user " + userId
+                + " on " + storeId + "/" + productId + " after " + MAX_CLAIM_ATTEMPTS + " attempts");
+    }
+
+    /**
+     * One attempt, in one transaction. Claim-then-act: take the (user, store, product) HELD key first,
+     * touch the hot stock row only if we own the claim.
+     *
+     * @return the result, or null if the claim conflicted but the conflicting hold was gone by the time
+     *     we read it (released or confirmed in between); the caller then tries again
+     */
+    private ReserveResult tryReserve(TransactionStatus status, String userId, String storeId,
+            String productId, int qty) {
+
+        // 1. Claim. If another transaction holds an uncommitted claim on the same key, this waits for it:
+        //    it committed → conflict, DO NOTHING, no row; it rolled back (e.g. sold out) → our insert goes in.
+        //    ON CONFLICT, not catch-the-exception: a failed statement aborts the whole Postgres transaction.
+        Optional<UUID> claimed = jdbc.sql("""
+                INSERT INTO reservation (id, user_id, store_id, product_id, qty, status, expires_at)
+                VALUES (:id, :user, :store, :product, :qty, 'HELD', now() + make_interval(secs => :ttl))
+                ON CONFLICT (user_id, store_id, product_id) WHERE status = 'HELD' DO NOTHING
+                RETURNING id
+                """)
+                .param("id", UUID.randomUUID())
+                .param("user", userId)
+                .param("store", storeId)
+                .param("product", productId)
+                .param("qty", qty)
+                .param("ttl", ttl.toMillis() / 1000.0)
+                .query(UUID.class)
+                .optional();
+
+        if (claimed.isEmpty()) {
+            // 2. A retry: hand back the existing hold, stock untouched. A new statement sees the latest
+            //    committed rows (READ COMMITTED), so it sees the hold that caused the conflict, unless it
+            //    was released or confirmed in the meantime → null → caller retries the claim.
+            return jdbc.sql("""
+                    SELECT id FROM reservation
+                     WHERE user_id = :user AND store_id = :store AND product_id = :product AND status = 'HELD'
+                    """)
+                    .param("user", userId)
+                    .param("store", storeId)
+                    .param("product", productId)
+                    .query(UUID.class)
+                    .optional()
+                    .<ReserveResult>map(id -> new ReserveResult.Reserved(id, true))
+                    .orElse(null);
+        }
+
+        // 3. We own the claim: guarded decrement. Waiters on the row lock re-check the WHERE against the
+        //    latest committed row, so the last unit can be taken once.
+        int updated = jdbc.sql("""
+                UPDATE stock
+                   SET available = available - :qty, version = version + 1, updated_at = now()
+                 WHERE store_id = :store AND product_id = :product AND available >= :qty
+                """)
+                .param("qty", qty)
+                .param("store", storeId)
+                .param("product", productId)
+                .update();
+
+        if (updated == 0) {
+            // 4. Sold out (or no such product). We return instead of throwing, so the template would
+            //    COMMIT the claim row: mark the transaction rollback-only to undo it.
+            status.setRollbackOnly();
+            return new ReserveResult.SoldOut();
+        }
+
+        // TODO outbox (Thu): StockReserved event with the new available + version, same transaction.
+        return new ReserveResult.Reserved(claimed.get(), false);
     }
 
     @Override

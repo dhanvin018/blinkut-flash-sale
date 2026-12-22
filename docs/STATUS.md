@@ -23,7 +23,8 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
 
 ## In progress
-- Dhanvin: implement JdbcReservationService (reserve + release) on PR #4 until all 6 concurrency tests pass.
+- reserve(): claim-then-act (Dhanvin's design, Claude's code at his request); 4/6 concurrency tests pass, stable over 3 runs.
+- Dhanvin: implement release() on PR #4 (tests 5 and 6).
 - V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
 
@@ -53,6 +54,7 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - 2026-12-22 (pc): found latent search_path bug (tables found only because DB user name == schema name); fixed explicitly. Start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
 
 ## Learning notes
+- 2026-12-22: claim-then-act for idempotent reserve: INSERT ... ON CONFLICT on the partial unique index first, stock second; sold-out path must setRollbackOnly (returning a value commits). Answered the 'retry #1 rolls back' trap with the right conclusion but no mechanism (ON CONFLICT waits for the other transaction, then inserts). Missed the adjacent case: conflict seen, then the hold vanishes before the SELECT.
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
 
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
