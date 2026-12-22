@@ -2,6 +2,15 @@
 
 Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
+## Handoff (2026-12-22, PC → remote/cloud)
+Read this first in a cloud session.
+- **Open:** PR #8 `feat/reserve-api` (CI green, e2e verified locally): Dhanvin reviews; merge only on his explicit "merge PR #8". After merge, watch the deploy and check `https://13-234-57-88.sslip.io/actuator/health`.
+- **Not on `main` until PR #8 merges:** the reserve endpoint, gateway JWT, eval hook. The live site still answers 403 for `/api/*`.
+- **Dhanvin (remote):** design the TTL sweeper and `confirm()` (questions under In progress); find the webhook payload format. In a cloud session, he may dictate; implementation of these is his unless he says `build mode` for the piece.
+- **Claude next, after PR #8 merges:** k6 hammer script (`load/reserve-hammer.js`) against the live deployment: eval setup → N users reserve one product at once → report RPS, p95, errors, and oversell count = holds − seeded (must be 0). k6 can't run in a cloud session without k6 installed; the PC runs it if needed.
+- **Pending approvals:** delete merged remote branches `feat/inventory-reserve`, `fix/datasource-schema`, `docs/phone-access-status`.
+- **End of day (PC):** Day 2 Notion concepts page + growth log. Topics so far: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap (worked only because user name == schema name); idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap (old holds expiring on top of new stock); force-push avoided by merging instead of rebasing.
+
 ## Done
 - 2026-12-22: **Zero oversell on `main`** (PR #4): `reserve` (claim-then-act: INSERT ... ON CONFLICT on the one-HELD-per-user index, then guarded stock decrement, rollback-only when sold out) and `release` (guarded HELD → RELEASED with RETURNING, restock exactly once). Designs by Dhanvin, code by Claude at his request. `ReservationConcurrencyTest` 6/6 (200 threads / 5 units, multi-unit, conservation, idempotent retry, 50 concurrent releases, re-reserve). Not yet reachable over HTTP.
 - 2026-12-22: V2 stock + reservation migration (PR #5, reviewed by Dhanvin); explicit connection schema per service (PR #6, latent search_path bug); integration tests on Redpanda (PR #3). All deployed, health UP.
