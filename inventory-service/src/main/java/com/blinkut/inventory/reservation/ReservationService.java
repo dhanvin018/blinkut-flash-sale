@@ -31,4 +31,14 @@ public interface ReservationService {
      *     RELEASED or CONFIRMED, or doesn't exist
      */
     boolean release(UUID reservationId, ReleaseReason reason);
+
+    /**
+     * Moves a reservation HELD → CONFIRMED (the payment succeeded), only if it is still HELD
+     * <em>and</em> not past {@code expires_at} (lazy expiry, DECISIONS #37). Stock is not touched: the
+     * units left {@code available} at reserve time. Safe to call any number of times, from any number
+     * of threads, and concurrently with {@link #release} and the sweeper: exactly one of them wins.
+     *
+     * @return {@link ConfirmResult.Confirmed} if this call confirmed it; otherwise why not
+     */
+    ConfirmResult confirm(UUID reservationId);
 }

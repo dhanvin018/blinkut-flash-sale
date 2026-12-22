@@ -84,7 +84,7 @@ T1 20:00:01 Sweeper: SELECT ... FOR UPDATE SKIP LOCKED → r1, locks r1
 T2 20:00:01 Checkout: UPDATE reservation SET status='CONFIRMED' WHERE id=r1 AND status='HELD' AND expires_at > now()
             → BLOCKS on the sweeper's row lock (it doesn't skip: SKIP LOCKED only applies to the sweeper's SELECT)
 T3 20:00:02 Sweeper: release(r1, EXPIRED), COMMIT → r1 RELEASED/EXPIRED, available + qty
-T4          Checkout wakes, re-checks the WHERE: status is RELEASED → 0 rows → confirm() returns false
+T4          Checkout wakes, re-checks the WHERE: status is RELEASED → 0 rows → confirm() returns Rejected(RELEASED)
             → ReservationConfirmRejected → order PAID → REFUNDING → CANCELLED (ADR 0003)
 ```
 
@@ -138,7 +138,9 @@ If the sweeper releases r1 at the same moment: one of the two guarded releases w
 
 ## 9. Still open
 
-- `confirm()` with `expires_at > now()` in its guard: Wed, with the saga (DECISIONS #37).
+- ~~`confirm()` with `expires_at > now()` in its guard~~: done 12-23 (DECISIONS #37, #41-#43, `ReservationConfirmTest` 7/7;
+  mutation checks: without the expiry condition the expired-unswept test fails; without `status = 'HELD'` 4 tests fail,
+  2 of them on the table CHECK `reason_iff_released`, the database backstop).
 - Outbox event per release (`StockReleased`): Thu (ADR 0004).
 - Metric `inventory_sweeper_released_total` and backlog gauge (count of expired HELD): Sat (observability).
 
