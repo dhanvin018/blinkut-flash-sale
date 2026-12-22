@@ -25,6 +25,12 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+        # Fail fast when the broker is down, so the relay's batch rolls back in seconds, not minutes
+        # (defaults: max.block 60 s, delivery 120 s). delivery >= linger + request timeout.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        linger.ms: 5
 
 server:
   port: ${PORT:8082}
@@ -59,3 +65,10 @@ inventory:
 eval:
   hooks:
     enabled: ${EVAL_HOOKS_ENABLED:false}
+
+outbox:
+  relay:
+    enabled: ${OUTBOX_RELAY_ENABLED:true}
+    interval: ${OUTBOX_RELAY_INTERVAL:PT0.1S}
+    batch-size: ${OUTBOX_RELAY_BATCH:100}
+    send-timeout: ${OUTBOX_RELAY_SEND_TIMEOUT:PT15S}
