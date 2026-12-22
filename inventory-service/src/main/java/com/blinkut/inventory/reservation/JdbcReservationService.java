@@ -14,7 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Guarded reserve and release (ADR 0002 §2, §5, §7). Spec: {@code ReservationConcurrencyTest}.
  *
  * <p>{@code reserve}: steps designed by Dhanvin (claim-then-act), code written by Claude at his
- * request on 2026-12-22. {@code release}: Dhanvin.
+ * request on 2026-12-22. {@code release}: steps designed by Dhanvin (guarded transition, idempotent
+ * no-op), code written by Claude at his request.
  *
  * <p>Transactions are programmatic ({@link TransactionTemplate}) rather than {@code @Transactional}:
  * the sold-out path returns a value instead of throwing, so it has to mark the transaction
@@ -122,6 +123,54 @@ public class JdbcReservationService implements ReservationService {
 
     @Override
     public boolean release(UUID reservationId, ReleaseReason reason) {
-        throw new UnsupportedOperationException("TODO Dhanvin: guarded release, ADR 0002 §5");
+        Boolean released = tx.execute(status -> {
+            // 1. The transition rule lives in the WHERE: only HELD -> RELEASED. Of N concurrent releases,
+            //    the first takes the row lock and wins; the others re-check status after the lock, see
+            //    RELEASED (or CONFIRMED), change 0 rows. RETURNING gives qty/store/product from the row we
+            //    actually changed, so there is no SELECT-then-UPDATE gap.
+            Optional<HeldItem> item = jdbc.sql("""
+                    UPDATE reservation
+                       SET status = 'RELEASED', release_reason = :reason, updated_at = now()
+                     WHERE id = :id AND status = 'HELD'
+                    RETURNING qty, store_id, product_id
+                    """)
+                    .param("reason", reason.name())
+                    .param("id", reservationId)
+                    .query((rs, n) -> new HeldItem(rs.getInt("qty"), rs.getString("store_id"),
+                            rs.getString("product_id")))
+                    .optional();
+
+            if (item.isEmpty()) {
+                // 2. Already released or confirmed, or no such id: an idempotent no-op, not an error.
+                return false;
+            }
+
+            // 3. Give the units back, in the same transaction, so stock returns exactly once (no phantom
+            //    stock). Same lock order as reserve (reservation, then stock): no deadlock between them.
+            HeldItem held = item.get();
+            int restocked = jdbc.sql("""
+                    UPDATE stock
+                       SET available = available + :qty, version = version + 1, updated_at = now()
+                     WHERE store_id = :store AND product_id = :product
+                    """)
+                    .param("qty", held.qty())
+                    .param("store", held.storeId())
+                    .param("product", held.productId())
+                    .update();
+
+            if (restocked != 1) {
+                // Should be impossible (a reservation only exists after its stock row was decremented).
+                // Throwing rolls back step 1 too, so we never mark RELEASED without returning the units.
+                throw new IllegalStateException("no stock row for " + held.storeId() + "/"
+                        + held.productId() + " while releasing reservation " + reservationId);
+            }
+
+            // TODO outbox (Thu): StockReleased event with the new available + version, same transaction.
+            return true;
+        });
+        return Boolean.TRUE.equals(released);
     }
+
+    /** The fields of a released reservation needed to give its stock back. */
+    private record HeldItem(int qty, String storeId, String productId) {}
 }
