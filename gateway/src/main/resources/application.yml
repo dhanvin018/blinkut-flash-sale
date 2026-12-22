@@ -30,3 +30,15 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:logstash}
+
+auth:
+  jwt:
+    secret: ${JWT_SECRET:local-dev-jwt-secret-change-me-local-dev-jwt-secret}
+    ttl: ${JWT_TTL:PT24H}
+
+services:
+  inventory-url: ${INVENTORY_URL:http://localhost:8082}
+
+eval:
+  hooks:
+    enabled: ${EVAL_HOOKS_ENABLED:false}

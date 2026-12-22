@@ -2,6 +2,16 @@
 
 Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
+## Handoff (2026-12-22, PC → remote/cloud)
+Read this first in a cloud session.
+- **Open:** PR #8 `feat/reserve-api` (CI green, e2e verified locally): Dhanvin reviews; merge only on his explicit "merge PR #8". After merge, watch the deploy and check `https://13-234-57-88.sslip.io/actuator/health`.
+- **Before merging PR #8 (PC):** check that `/blinkut/env` has a `JWT_SECRET` of at least 32 bytes. The production deploy now stops if it's missing or empty (the running containers stay up).
+- **Not on `main` until PR #8 merges:** the reserve endpoint, gateway JWT, eval hook. The live site still answers 403 for `/api/*`.
+- **Dhanvin (remote):** design the TTL sweeper and `confirm()` (questions under In progress); find the webhook payload format. In a cloud session, he may dictate; implementation of these is his unless he says `build mode` for the piece.
+- **Claude next, after PR #8 merges:** k6 hammer script (`load/reserve-hammer.js`) against the live deployment: eval setup → N users reserve one product at once → report RPS, p95, errors, and oversell count = holds − seeded (must be 0). k6 can't run in a cloud session without k6 installed; the PC runs it if needed.
+- **Approved by Dhanvin, still to do (PC or GitHub):** delete merged remote branches `feat/inventory-reserve`, `fix/datasource-schema`, `docs/phone-access-status`. The cloud session's push access was refused (403) for deletes.
+- **End of day (PC):** Day 2 Notion concepts page + growth log. Topics so far: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap (worked only because user name == schema name); idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap (old holds expiring on top of new stock); force-push avoided by merging instead of rebasing.
+
 ## Done
 - 2026-12-22: **Zero oversell on `main`** (PR #4): `reserve` (claim-then-act: INSERT ... ON CONFLICT on the one-HELD-per-user index, then guarded stock decrement, rollback-only when sold out) and `release` (guarded HELD → RELEASED with RETURNING, restock exactly once). Designs by Dhanvin, code by Claude at his request. `ReservationConcurrencyTest` 6/6 (200 threads / 5 units, multi-unit, conservation, idempotent retry, 50 concurrent releases, re-reserve). Not yet reachable over HTTP.
 - 2026-12-22: V2 stock + reservation migration (PR #5, reviewed by Dhanvin); explicit connection schema per service (PR #6, latent search_path bug); integration tests on Redpanda (PR #3). All deployed, health UP.
@@ -20,10 +30,10 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- none (docs/status-day2: this update)
+- feat/reserve-api: reserve endpoint end to end (gateway JWT → X-User-Id → inventory), POST /api/eval/setup, re-seed cancels old holds. Awaiting Dhanvin's review.
 
 ## In progress
-- Claude: `feat/reserve-api`: reserve endpoint (inventory controller + gateway route `POST /api/cart/reserve` → 201 / 409 sold out / 400), gateway JWT check forwarding `X-User-Id` (ADR 0001 D2), `POST /api/eval/setup` seeding stock behind `EVAL_HOOKS_ENABLED`.
+- Claude: `feat/reserve-api` (PR open): `POST /api/cart/reserve` → 201 new / 200 existing hold / 409 sold out / 400 invalid / 401 no token; gateway validates HS256 JWT (JWT_SECRET) and sets X-User-Id from `sub`, stripping any client value; `POST /api/eval/setup` mints users + tokens and seeds stock via `/internal/eval/seed`. Local e2e on docker compose: 5 units, 50 concurrent users → 5×201, 45×409, available 0.
 - Dhanvin: design the TTL sweeper (ADR 0002 §5): scheduled `SELECT ... WHERE status='HELD' AND expires_at < now() FOR UPDATE SKIP LOCKED LIMIT n` → `release(id, EXPIRED)`. Open question: why SKIP LOCKED if release() is already guarded, and what breaks if the SELECT and the releases run in different transactions?
 - Dhanvin: design `confirm()` (guarded HELD → CONFIRMED), needed by the saga on Wed.
 - Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item; needed Wed).
@@ -48,7 +58,9 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-22 (cloud): reviewed PR #8 with Dhanvin; on `feat/reserve-api`, fixed the re-seed race (stock first, then holds; test pushed first and seen failing in CI) and removed the public JWT_SECRET fallback from the production compose file. Maven Central is blocked in the cloud session, so Java tests ran in CI only.
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
+- 2026-12-22 (pc, later): reserve API + gateway auth + eval hook on feat/reserve-api; found the Spring Security /error trap (validation 400 shown as 401) and the re-seed trap (old holds expiring on top of new stock).
 - 2026-12-22 (pc): start-of-day checks green. Merged PRs #3–#6: Redpanda in tests, V2 schema, explicit connection schema (latent search_path bug: tables were found only because DB user name == schema name), guarded reserve + release with the concurrency spec green. Warm-up drill: Q4 mechanism right (missed restock-in-same-tx + phantom stock), Q7 fixes right (missed the failure chain and bucketed stock).
 
 ## Learning notes
@@ -58,4 +70,5 @@ Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d8
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
 
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
+- 2026-12-22 (cloud): re-seed race: an UPDATE doesn't see or wait for another transaction's uncommitted INSERT; take the lock everyone goes through (stock row) before looking at holds; invariant: available + held = seeded. Dhanvin wasn't sure at first, explained in detail. `setRollbackOnly` on the sold-out path: answered correctly. Concurrent duplicate reserve: said B does nothing, and rolls back if A does. Correct: B's INSERT ... ON CONFLICT waits for A; A commits → B returns the existing hold (200); A rolls back → B's insert goes in and B tries the stock itself. Practise this one again.
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
