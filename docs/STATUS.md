@@ -3,7 +3,8 @@
 Update this before ending any session (terminal, phone or cloud), in the same PR as the work (CLAUDE.md §1c).
 
 ## Done
-- 2026-12-22: tests on Redpanda (PR #3); V2 stock + reservation migration, reviewed by Dhanvin, deployed (PR #5).
+- 2026-12-22: **Zero oversell on `main`** (PR #4): `reserve` (claim-then-act: INSERT ... ON CONFLICT on the one-HELD-per-user index, then guarded stock decrement, rollback-only when sold out) and `release` (guarded HELD → RELEASED with RETURNING, restock exactly once). Designs by Dhanvin, code by Claude at his request. `ReservationConcurrencyTest` 6/6 (200 threads / 5 units, multi-unit, conservation, idempotent retry, 50 concurrent releases, re-reserve). Not yet reachable over HTTP.
+- 2026-12-22: V2 stock + reservation migration (PR #5, reviewed by Dhanvin); explicit connection schema per service (PR #6, latent search_path bug); integration tests on Redpanda (PR #3). All deployed, health UP.
 - 2026-12-21: AWS set up (Free plan, $100 credits, ap-south-1, CLI profile `blinkut` on Dhanvin's PC). Private GitHub repo created. ADR drafts 0001, 0003, 0004 written by Claude; ADR 0002 questions written.
 - 2026-12-21: AWS VM, security group, IAM role and Elastic IP created; first CI deploy green, health check public over HTTPS.
 - 2026-12-21: ADRs 0001-0004 Accepted. 0001: inventory on its own Postgres, rest share pg-main (schema + role each); gateway checks JWT, services trust X-User-Id on the internal network. 0003: orchestration, payment-mock 1-8 s delay / 20% fail / 10% duplicate / max 6 retries, payment timeout 2 min, TTL 5 min, reconciliation before expiry, unique reservation_id. 0004: JSON events, polling relay, replay script; DLQ stretch.
@@ -19,21 +20,21 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/inventory-reserve (PR #4, review): ReservationConcurrencyTest (6 tests, the ADR 0002 spec) + ReservationService contract + StockAdmin seed. JdbcReservationService is Dhanvin's to implement; red until then. Needs PR #6.
-- fix/datasource-schema: set Hikari `schema` per service; tests failed to find Flyway tables because search_path only matched when user name == schema name
+- none (docs/status-day2: this update)
 
 ## In progress
-- reserve() + release(): Dhanvin's designs, Claude's code at his request; all 6 concurrency tests pass (3 runs). Awaiting Dhanvin's review of PR #4.
-- V2 migration: Claude wrote it on Dhanvin's request; Dhanvin reviews (PR). Dhanvin then implements JdbcReservationService (PR #4).
-- Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item).
+- Claude: `feat/reserve-api`: reserve endpoint (inventory controller + gateway route `POST /api/cart/reserve` → 201 / 409 sold out / 400), gateway JWT check forwarding `X-User-Id` (ADR 0001 D2), `POST /api/eval/setup` seeding stock behind `EVAL_HOOKS_ENABLED`.
+- Dhanvin: design the TTL sweeper (ADR 0002 §5): scheduled `SELECT ... WHERE status='HELD' AND expires_at < now() FOR UPDATE SKIP LOCKED LIMIT n` → `release(id, EXPIRED)`. Open question: why SKIP LOCKED if release() is already guarded, and what breaks if the SELECT and the releases run in different transactions?
+- Dhanvin: design `confirm()` (guarded HELD → CONFIRMED), needed by the saga on Wed.
+- Dhanvin: find the webhook payload format in the portal/FAQ (ADR 0003 open item; needed Wed).
 
 ## Next
-- ADR 0005 (waiting room + rate limits, M5): not designed yet; Thu/Fri.
-- Inventory reserve + eval hook + k6 hammer test (Tue).
-- Checkout saga + payment mock + idempotency (Wed).
-- Thu (remote, Dhanvin travelling): outbox + consumers + read model.
-- Fri/Sat: spike protection, observability + AI ops, load test, deploy hardening. Repo public Sat night.
-- Sun: docs, OpenAPI, walkthrough prep. Deadline 23:59.
+- Tue: k6 hammer test against the live deployment (many users, few units, count afterwards). End of day: Day 2 Notion concepts page.
+- Wed: checkout saga + payment mock + webhook signature + idempotency (ADR 0003).
+- Thu (remote, Dhanvin travelling): outbox relay + consumers + catalog read model + replay script (ADR 0004).
+- Fri: ADR 0005 (waiting room + rate limits, M5), spike protection (429 + Retry-After), caching.
+- Sat: observability + AI ops, k6 load test on the deployment, deploy hardening. Repo public Sat night + ruleset on `main`.
+- Sun: docs, OpenAPI, README, walkthrough prep, drill Q7 redo. Deadline 23:59.
 
 ## Plan for the week
 | Day | Goal |
@@ -48,14 +49,13 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Session log
 - 2026-12-21 (cloud): reviewed repo activity from the phone, recorded phone access in this file. Docs only.
-
-## Session log
-- 2026-12-22 (pc): found latent search_path bug (tables found only because DB user name == schema name); fixed explicitly. Start-of-day checks green (main CI, live health UP, no open PRs). Test broker switched to Redpanda.
+- 2026-12-22 (pc): start-of-day checks green. Merged PRs #3–#6: Redpanda in tests, V2 schema, explicit connection schema (latent search_path bug: tables were found only because DB user name == schema name), guarded reserve + release with the concurrency spec green. Warm-up drill: Q4 mechanism right (missed restock-in-same-tx + phantom stock), Q7 fixes right (missed the failure chain and bucketed stock).
 
 ## Learning notes
+Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
+
 - 2026-12-22: claim-then-act for idempotent reserve: INSERT ... ON CONFLICT on the partial unique index first, stock second; sold-out path must setRollbackOnly (returning a value commits). Answered the 'retry #1 rolls back' trap with the right conclusion but no mechanism (ON CONFLICT waits for the other transaction, then inserts). Missed the adjacent case: conflict seen, then the hold vanishes before the SELECT.
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
-Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea)
 
 _(cloud sessions add notes here; the PC session moves them into the growth log)_
 - 2026-12-21 (PC): ADR 0002 review. Concepts right after review, expression weak. Misses in round 1: computed `available` (write skew), double release seen as harmless (phantom stock), version-guarded update (retry storm), 'check status again' after a guarded update (check-then-act), 10x answer named a box not a failure. Fixed in round 2: stored column, double release = oversell. Practice: say-it-back drill.
