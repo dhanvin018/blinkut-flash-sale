@@ -117,6 +117,26 @@ public class OrderSaga implements PaymentEventHandler {
                 }).orElse(false);
     }
 
+    /**
+     * PAID for too long: OrderPaid or inventory's reply was lost (consumer gave up, a bug). Send OrderPaid
+     * again under a <b>new event id</b>, so inventory's dedupe lets it through; confirm is idempotent
+     * (AlreadyConfirmed → ReservationConfirmed again), so a re-send can't double-confirm.
+     *
+     * <p>Guarded like a transition: PAID → PAID only bumps {@code updated_at} (the job's queue position),
+     * and only if the order is still PAID, so it can't re-send for an order that moved on meanwhile.
+     *
+     * @return true if OrderPaid was sent again
+     */
+    boolean resendPaid(UUID orderId) {
+        return orders.transition(orderId, List.of(PAID), PAID, null)
+                .map(o -> {
+                    emit(o, "OrderPaid", Map.of("payment_id", String.valueOf(o.paymentId())));
+                    meters.counter("saga.paid.resent").increment();
+                    log.warn("order {} still PAID after the timeout → OrderPaid sent again", orderId);
+                    return true;
+                }).orElse(false);
+    }
+
     /** The provider confirmed the refund. */
     void refunded(UUID orderId) {
         move(orderId, List.of(REFUNDING), CANCELLED, null)
