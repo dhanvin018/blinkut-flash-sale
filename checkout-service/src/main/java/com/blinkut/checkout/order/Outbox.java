@@ -37,6 +37,10 @@ public class Outbox {
         payload.put("event_version", 1);
         payload.put("occurred_at", Instant.now().toString());
         payload.put("aggregate_id", key);
+        String correlation = com.blinkut.checkout.observability.Correlation.current();
+        if (correlation != null) {
+            payload.put("correlation_id", correlation); // M7: the cause of this event, for log search
+        }
         payload.putAll(fields);
         jdbc.sql("""
                 INSERT INTO outbox (event_id, topic, msg_key, event_type, payload)

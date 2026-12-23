@@ -1,0 +1,26 @@
+[project]
+name = "blinkut-ops-mcp"
+version = "0.1.0"
+description = "AI ops MCP server for Blinkut: answers 'why did checkout errors spike at 20:03?' from Prometheus metrics and Loki logs (M7)"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.9",
+    "httpx>=0.27",
+    "tzdata>=2024.1",  # zoneinfo data on Windows and slim images
+]
+
+[project.scripts]
+blinkut-ops-mcp = "blinkut_ops.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/blinkut_ops"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

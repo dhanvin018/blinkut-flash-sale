@@ -46,16 +46,22 @@ public class WebhookSender implements DisposableBean {
 
     /** Starts delivering {@code body} after {@code delay}; returns immediately. */
     public void deliver(String eventId, byte[] body, Duration delay) {
-        schedule(eventId, body, 1, delay);
+        // The webhook carries the id of the request that created the payment (M7): checkout's logs for
+        // the webhook then match the original checkout call.
+        String correlation = com.blinkut.paymentmock.observability.Correlation.current();
+        schedule(eventId, body, 1, delay, correlation);
     }
 
-    private void schedule(String eventId, byte[] body, int attempt, Duration wait) {
-        timer.schedule(() -> senders.execute(() -> attempt(eventId, body, attempt)),
-                wait.toMillis(), TimeUnit.MILLISECONDS);
+    private void schedule(String eventId, byte[] body, int attempt, Duration wait, String correlation) {
+        timer.schedule(() -> senders.execute(() -> {
+            try (var ignored = com.blinkut.paymentmock.observability.Correlation.use(correlation)) {
+                attempt(eventId, body, attempt, correlation);
+            }
+        }), wait.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    private void attempt(String eventId, byte[] body, int attempt) {
-        int status = post(body);
+    private void attempt(String eventId, byte[] body, int attempt, String correlation) {
+        int status = post(body, correlation);
         if (status >= 200 && status < 300) {
             log.info("webhook delivered event={} attempt={} status={}", eventId, attempt, status);
             return;
@@ -67,13 +73,17 @@ public class WebhookSender implements DisposableBean {
         }
         Duration wait = backoff(attempt);
         log.info("webhook retry event={} attempt={} status={} nextInMs={}", eventId, attempt, status, wait.toMillis());
-        schedule(eventId, body, attempt + 1, wait);
+        schedule(eventId, body, attempt + 1, wait, correlation);
     }
 
     /** @return the HTTP status, or -1 when the call itself failed (connection refused, timeout) */
-    private int post(byte[] body) {
+    private int post(byte[] body, String correlation) {
         long t = clock.instant().getEpochSecond();
-        HttpRequest request = HttpRequest.newBuilder(props.webhookUrl())
+        HttpRequest.Builder builder = HttpRequest.newBuilder(props.webhookUrl());
+        if (correlation != null) {
+            builder.header(com.blinkut.paymentmock.observability.Correlation.HEADER, correlation);
+        }
+        HttpRequest request = builder
                 .timeout(props.requestTimeout())
                 .header("Content-Type", "application/json")
                 .header("X-Signature", signer.header(t, body))

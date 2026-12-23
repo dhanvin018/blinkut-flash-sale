@@ -34,7 +34,8 @@ class EvalSetupController {
     EvalSetupController(TokenIssuer tokens, RestClient.Builder http,
             @Value("${services.inventory-url}") String inventoryUrl) {
         this.tokens = tokens;
-        this.inventory = http.baseUrl(inventoryUrl).build();
+        this.inventory = http.baseUrl(inventoryUrl)
+                .requestInterceptor(com.blinkut.gateway.observability.Correlation.propagate()).build();
     }
 
     record SetupRequest(

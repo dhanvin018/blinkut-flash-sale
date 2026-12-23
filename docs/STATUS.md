@@ -59,8 +59,8 @@ Read this first in a cloud session.
 12. ~~ADR 0005 + spike protection~~ done (`feat/m5-spike-protection`, DECISIONS #95-#99): per-user rate limit, waiting room + 429 Retry-After, sold-out hint, upstream timeouts; catalog cache + isolation came with M4 (#91).
 
 **Sat 12-26: M6 + M7**
-13. C: correlation IDs across HTTP and events, RED metrics, dashboard.
-14. C: AI ops MCP server answering "why did checkout errors spike at 20:03?" from logs + metrics.
+13. ~~C: correlation IDs, RED metrics, dashboard~~ done (`feat/m7-observability`, DECISIONS #100, #101, #103).
+14. ~~C: AI ops MCP server~~ done (`ops-mcp/`, #102); tested on a local chaos run (inventory stopped during 40 checkouts → top hypothesis: inventory unavailable).
 15. C: k6 rerun on the deployment incl. the checkout flow: RPS, p95, error rate, oversell 0.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
 
