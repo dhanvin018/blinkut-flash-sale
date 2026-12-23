@@ -201,8 +201,8 @@ public class JdbcReservationService implements ReservationService {
                     .param("id", reservationId)
                     .update();
             if (updated == 1) {
-                // TODO outbox (Thu): ReservationConfirmed here (ReservationConfirmRejected on the Rejected
-                //      paths below), in this same transaction.
+                // ReservationConfirmed / ReservationConfirmRejected are written by the caller,
+                // saga.OrderEventsConsumer, in this same transaction (it joins it).
                 return new ConfirmResult.Confirmed(reservationId);
             }
 

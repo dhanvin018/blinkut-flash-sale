@@ -54,7 +54,7 @@ class PaymentWebhookTest {
     }
 
     @Test
-    @DisplayName("our provider's camelCase webhook, correctly signed → 200, stored once; the duplicate → 200 duplicate")
+    @DisplayName("our provider's camelCase webhook, correctly signed → 200, stored and applied once; the duplicate → 200 duplicate")
     void acceptsAndDeduplicates() {
         String body = ourBody("evt_" + UUID.randomUUID(), "payment.succeeded");
 
@@ -64,8 +64,12 @@ class PaymentWebhookTest {
         assertThat(first).isEqualTo(new Resp(200, "{\"received\":true,\"duplicate\":false}"));
         assertThat(again).isEqualTo(new Resp(200, "{\"received\":true,\"duplicate\":true}"));
         assertThat(events()).containsExactly("SUCCEEDED");
-        assertThat(jdbc.sql("SELECT processed_at IS NULL FROM payment_events WHERE order_id = :o")
-                .param("o", order).query(Boolean.class).single()).as("left for the saga").isTrue();
+        assertThat(jdbc.sql("SELECT processed_at IS NOT NULL FROM payment_events WHERE order_id = :o")
+                .param("o", order).query(Boolean.class).single()).as("applied by the saga").isTrue();
+        assertThat(jdbc.sql("SELECT status FROM orders WHERE id = :o").param("o", order).query(String.class).single())
+                .isEqualTo("PAID");
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE event_type = 'OrderPaid' AND msg_key = :o")
+                .param("o", order.toString()).query(Integer.class).single()).as("duplicate applied once").isEqualTo(1);
     }
 
     @Test

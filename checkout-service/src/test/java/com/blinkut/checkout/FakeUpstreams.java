@@ -12,13 +12,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Stand-ins for inventory ({@code GET /internal/reservations/{id}}) and payment-mock
- * ({@code POST /internal/payments}) on one local port, scripted per test.
+ * ({@code POST /internal/payments}, {@code GET .../by-order/{order}}, {@code POST .../{id}/cancel|refund})
+ * on one local port, scripted per test.
  */
 final class FakeUpstreams implements AutoCloseable {
 
     final Map<UUID, String> reservations = new ConcurrentHashMap<>();
     final List<String> paymentCreates = new CopyOnWriteArrayList<>();
     final List<UUID> reservationLookups = new CopyOnWriteArrayList<>();
+    /** The provider's payment per order (payment id {@code pay-<order>}), for reconciliation, cancel, refund. */
+    final Map<UUID, String> paymentStatus = new ConcurrentHashMap<>();
+    final List<UUID> cancels = new CopyOnWriteArrayList<>();
+    final List<UUID> refunds = new CopyOnWriteArrayList<>();
     volatile boolean inventoryDown;
     volatile boolean paymentsDown;
     private final HttpServer server;
@@ -37,9 +42,31 @@ final class FakeUpstreams implements AutoCloseable {
             send(ex, status, status == 200 ? json : "{}");
         });
         server.createContext("/internal/payments", ex -> {
+            String path = ex.getRequestURI().getPath();
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             if (paymentsDown) {
                 send(ex, 503, "{}");
+                return;
+            }
+            if (path.startsWith("/internal/payments/by-order/")) {
+                UUID order = UUID.fromString(path.substring("/internal/payments/by-order/".length()));
+                String st = paymentStatus.get(order);
+                send(ex, st == null ? 404 : 200, st == null ? "{}" : payment(order, st));
+                return;
+            }
+            if (path.endsWith("/cancel") || path.endsWith("/refund")) {
+                String pid = path.substring("/internal/payments/".length(), path.lastIndexOf('/'));
+                UUID order = UUID.fromString(pid.substring("pay-".length()));
+                boolean cancel = path.endsWith("/cancel");
+                (cancel ? cancels : refunds).add(order);
+                String st = paymentStatus.computeIfPresent(order, (k, v) ->
+                        cancel && v.equals("PENDING") ? "CANCELLED" : !cancel && v.equals("SUCCEEDED") ? "REFUNDED" : v);
+                if (st == null) {
+                    send(ex, 404, "{}");
+                    return;
+                }
+                boolean ok = st.equals(cancel ? "CANCELLED" : "REFUNDED");
+                send(ex, ok ? 200 : 409, payment(order, st));
                 return;
             }
             paymentCreates.add(body);
@@ -62,10 +89,21 @@ final class FakeUpstreams implements AutoCloseable {
         return id;
     }
 
+    static String paymentId(UUID order) {
+        return "pay-" + order;
+    }
+
+    private static String payment(UUID order, String status) {
+        return "{\"paymentId\":\"" + paymentId(order) + "\",\"status\":\"" + status + "\"}";
+    }
+
     void reset() {
         reservations.clear();
         paymentCreates.clear();
         reservationLookups.clear();
+        paymentStatus.clear();
+        cancels.clear();
+        refunds.clear();
         inventoryDown = false;
         paymentsDown = false;
     }
