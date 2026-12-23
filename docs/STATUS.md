@@ -10,6 +10,7 @@ Read this first in a cloud session.
 - **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
+- 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission.
 - 2026-12-23: **Outbox relay** (`feat/outbox-relay`, backlog item 5 → option (a), item 8 relay part): one relay per service (inventory, checkout), advisory-lock leader, batch of 100 in id order, all acks before marking published, rollback + retry on failure, own 100 ms scheduler, fail-fast producer, topics declared (6 partitions, 7 days), `outbox.published` counter + `outbox.oldest.unpublished.age` gauge. 7 new tests; mutation check: without the lock, 4 relays publish 1000 messages for 250 events. Design doc `docs/design/outbox-relay.md`. Code by Claude.
 - 2026-12-23: PR #15 merged (squash `1bf3e3d`), deploy green. **Live smoke test:** reserve 201 → checkout 201 `PAYMENT_PENDING` → same key replays byte-identical → other key same reservation 200 (existing order) → GET order without token 401, as another user 404 → webhook with a bad signature 401. Not checked live: payment-mock's webhook arriving (needs the VM log; the AWS connector was unauthorized this session).
 - 2026-12-23: **Checkout API + webhook** (`feat/checkout-api`): `POST /api/checkout` (Idempotency-Key with lease and byte-identical replay, one order per reservation, owner check via inventory's new `GET /internal/reservations/{id}`, payment created after commit), `GET /api/orders/:id` (owner-scoped), `POST /api/payments/webhook` (raw-body HMAC first, ±5 min, aliases, 404 unknown order, dedupe + saga hook in one transaction). Gateway routes + webhook permitAll; fixed `X-User-Id: anonymousUser` leak. Full build green (71 tests), mutation-checked. Design doc `docs/design/checkout-api.md`. Code by Claude (build mode).
@@ -35,7 +36,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/outbox-relay: outbox relay in inventory and checkout (items 5 and 8).
+- feat/checkout-saga: items 6, 7, 9 (merge allowed by Dhanvin's standing permission, 12-23 night).
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -44,12 +45,12 @@ Read this first in a cloud session.
 3. ~~C: webhook endpoint~~ done (`feat/checkout-api`) `POST /api/payments/webhook`: raw-body HMAC, constant-time, +/-5 min, 401 first; camelCase body + snake_case aliases; dedupe on `eventId`; 404 unknown order; gateway `permitAll` for this path.
 4. ~~C: `POST /api/checkout` plumbing~~ done (`feat/checkout-api`): `Idempotency-Key` (same key + same body → stored response, different body → 422, in progress → 409), `orders.reservation_id` UNIQUE, owner check; `GET /api/orders/:id` (owner-scoped, 404 otherwise). Flyway V2 in checkout.
 5. ~~Decision (D)~~: relay pulled forward to today (option a, DECISIONS #61); built on `feat/outbox-relay`.
-6. D: saga transitions + compensation (note: the brief says `GET /api/orders/:id` shows **CONFIRMED** once paid): PAYMENT_PENDING → PAID → CONFIRMED; → FAILED (release); timeout job with reconciliation (2 min) → EXPIRED; late success → REFUNDING → CANCELLED.
-7. C: tests: happy path, duplicate webhook, failed payment, timeout, late success after expiry → refund, same reservation with two Idempotency-Keys → one order.
+6. ~~D: saga transitions~~ done by C in build mode (`feat/checkout-saga`): saga transitions + compensation (note: the brief says `GET /api/orders/:id` shows **CONFIRMED** once paid): PAYMENT_PENDING → PAID → CONFIRMED; → FAILED (release); timeout job with reconciliation (2 min) → EXPIRED; late success → REFUNDING → CANCELLED.
+7. ~~C: tests~~ done (`CheckoutSagaTest`, `OrderEventsConsumerTest`): happy path, duplicate webhook, failed payment, timeout, late success after expiry → refund, same reservation with two Idempotency-Keys → one order.
 
 **Thu 12-24 (remote): M4 events** (ADR 0004)
 8. ~~C: outbox relay~~ done (`feat/outbox-relay`). Still to do: event JSON Schemas in `docs/events/` + validation test. D: inventory's outbox appends (TODOs in `JdbcReservationService`).
-9. D: idempotent consumers (dedupe table): inventory on OrderPaid/OrderFailed/OrderExpired, checkout on ReservationConfirmed/Rejected.
+9. ~~D: idempotent consumers~~ done by C in build mode (`feat/checkout-saga`): idempotent consumers (dedupe table): inventory on OrderPaid/OrderFailed/OrderExpired, checkout on ReservationConfirmed/Rejected.
 10. C: catalog read model fed by stock events → `GET /api/stores/:storeId/products` (M1 contract), updated within seconds; replay script.
 
 **Fri 12-25: M5 spike protection** (ADR 0005 to write first)
@@ -89,6 +90,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-23 (pc, late night): Dhanvin short on time: "continue building today's goals, permission to merge pending PRs". Merged PR #16; built the saga + both consumers + saga tests (items 6, 7, 9) in build mode. DECISIONS #69-#80, O7.
 - 2026-12-23 (pc, night): saga concept + drill 1.5/4, retest 3.5/4. Merged PR #15 on approval, deploy green, live smoke test (see Done). Built the outbox relay in build mode; DECISIONS #61-#68, O5-O6.
 - 2026-12-23 (pc, evening): merged #13 (merge commit, branch kept) then retargeted and merged #14; secret confirmed in prod (payment-mock up). Built items 3-4 in build mode; found and fixed the gateway anonymousUser header leak. DECISIONS #53-#60.
 - 2026-12-23 (pc, afternoon): built backlog items 1-2 in build mode: payment mock (13 tests, mutation-checked) and the prod `PAYMENT_WEBHOOK_SECRET` guard (verified with `docker compose config`). Fixed ADR 0003's retry window (31 s, not 63 s).

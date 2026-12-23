@@ -99,6 +99,23 @@ Superseded rows stay; add a new row that says what replaced them.
 | 67 | Each producing service declares its topic as a `NewTopic` bean (6 partitions, RF 1, 7 days) | Redpanda would otherwise auto-create it with 1 partition on first send | Create topics in the deploy script with `rpk` | C | `TopicsConfig` |
 | 68 | Published outbox rows are kept for now | Cheap at our volume, and useful for debugging; the partial index keeps polling cheap. Cleanup is O5 | Delete on publish | C | `OPTIMIZATIONS.md` O5 |
 
+## Checkout saga (Day 3, 2026-12-23)
+
+| # | Decision | Why | Rejected | Who | Where |
+|---|---|---|---|---|---|
+| 69 | Claude builds items 6, 7 and 9 (saga transitions, saga tests, both consumers) in build mode; Claude may merge pending PRs | Dhanvin short on review time ("continue building today's goals ... permission to merge pending PRs"); walkthrough prep covers the design (`docs/design/checkout-saga.md` §7) | Waiting for Dhanvin to write them (Wed goal missed) | D | `feat/checkout-saga` |
+| 70 | Consumer errors: retry with exponential backoff (0.5 s → 10 s, up to 5 min) holding the partition; malformed events skipped at once | A saga event must survive a DB blip, and per-key order must hold; a poison message must not block the partition forever | Spring default (10 quick retries then skip: a 2 s DB blip loses a confirm); infinite retry (poison blocks forever); DLQ (stretch) | C | `*/saga/ConsumerConfig.java` |
+| 71 | `ReservationConfirmed` / `ReservationConfirmRejected` written by inventory's consumer, in the transaction `confirm()` joins | Same atomicity as inside `confirm()`; the consumer knows the order id and owns the reply; `confirm()` stays a pure reservation operation | Append inside `confirm()` (needs the order id passed in) | C | `OrderEventsConsumer` |
+| 72 | A success after EXPIRED or FAILED goes to REFUNDING, never back to PAID | The unit was released and may already be someone else's; reviving would oversell | Re-reserve on late success | C (ADR 0003) | `OrderSaga.paymentSucceeded` |
+| 73 | The timeout job cancels a PENDING payment before expiring; if the outcome wins (409) it applies that outcome | Once CANCELLED the provider can't succeed, so expiry can't strand money | Expire first and rely on the late-success refund (works, but refunds that never needed to happen) | C | `SagaJobs.reconcile` |
+| 74 | Reconciled outcomes go through the inbox as payment event `reconcile:<payment>:<outcome>` | One dedupe for push and pull; a second poll is a no-op | Apply directly (two code paths to keep idempotent) | C | `SagaJobs.applyReconciled` |
+| 75 | Inbox drain: payment events unprocessed for >10 s are applied by the job | Prod holds events stored by the pre-saga placeholder; also a safety net | One-off migration script | C | `SagaJobs.drainInbox` |
+| 76 | Jobs take the least recently touched orders (limit 50) and bump `updated_at` on an undecided one; V3 index `orders_saga_queue` replaces `orders_pending_by_age` | Stuck orders rotate to the back instead of starving the batch | ORDER BY created_at (≥50 stuck orders block every newer one); a separate retry table | C | `OrderRepository.staleInStatus`, V3 |
+| 77 | Each service also declares the topic it consumes (`NewTopic`, same settings) | A listener never starts on a missing topic, whichever service boots first; creating an existing topic is a no-op | Rely on broker auto-create (1 partition) | C | `TopicsConfig` |
+| 78 | `OrderExpired` releases with reason CANCELLED, `OrderFailed` with PAYMENT_FAILED | EXPIRED is the reservation TTL's reason (sweeper); keeps the two causes apart in data | Reuse EXPIRED | C | `OrderEventsConsumer` |
+| 79 | The three saga jobs run in one `@Scheduled` tick (every 5 s), sequentially; no leader election | One checkout instance; guarded transitions and idempotent provider calls keep two runs correct anyway | ShedLock / advisory lock now | C | `SagaJobs.tick` |
+| 80 | Order events keyed by order id, inventory replies by reservation id; checkout finds the order by `reservation_id` (UNIQUE) | The reply is about the reservation inventory acted on; the UNIQUE column makes the lookup exact | Trust the echoed `order_id` | C | `InventoryEventsConsumer` |
+
 ## Learning process (Day 2)
 
 | # | Date | Decision | Why | Rejected | By | Where |

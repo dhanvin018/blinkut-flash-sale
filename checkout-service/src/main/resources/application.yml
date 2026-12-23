@@ -67,6 +67,13 @@ checkout:
     # No default on purpose: a blank secret stops startup (DECISIONS #48).
     secret: ${PAYMENT_WEBHOOK_SECRET:}
     tolerance: ${WEBHOOK_TOLERANCE:PT5M}
+  saga:
+    jobs:
+      enabled: ${SAGA_JOBS_ENABLED:true}
+    interval: ${SAGA_INTERVAL:PT5S}
+    payment-timeout: ${PAYMENT_TIMEOUT:PT2M}   # ADR 0003 D4: > webhook delay + full retry window (8 + 31 s)
+    refund-retry: ${REFUND_RETRY:PT10S}
+    batch-size: ${SAGA_BATCH:50}
 
 outbox:
   relay:
