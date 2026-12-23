@@ -10,7 +10,7 @@ Read this first in a cloud session.
 - **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
-- 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission.
+- 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission. **PR #17 merged, deploy green; live end-to-end check:** 8 users reserve → checkout → GET polled: 6 CONFIRMED, 2 FAILED (payment-mock's 20% failure rate), all decided within 7.5 s of the last checkout.
 - 2026-12-23: **Outbox relay** (`feat/outbox-relay`, backlog item 5 → option (a), item 8 relay part): one relay per service (inventory, checkout), advisory-lock leader, batch of 100 in id order, all acks before marking published, rollback + retry on failure, own 100 ms scheduler, fail-fast producer, topics declared (6 partitions, 7 days), `outbox.published` counter + `outbox.oldest.unpublished.age` gauge. 7 new tests; mutation check: without the lock, 4 relays publish 1000 messages for 250 events. Design doc `docs/design/outbox-relay.md`. Code by Claude.
 - 2026-12-23: PR #15 merged (squash `1bf3e3d`), deploy green. **Live smoke test:** reserve 201 → checkout 201 `PAYMENT_PENDING` → same key replays byte-identical → other key same reservation 200 (existing order) → GET order without token 401, as another user 404 → webhook with a bad signature 401. Not checked live: payment-mock's webhook arriving (needs the VM log; the AWS connector was unauthorized this session).
 - 2026-12-23: **Checkout API + webhook** (`feat/checkout-api`): `POST /api/checkout` (Idempotency-Key with lease and byte-identical replay, one order per reservation, owner check via inventory's new `GET /internal/reservations/{id}`, payment created after commit), `GET /api/orders/:id` (owner-scoped), `POST /api/payments/webhook` (raw-body HMAC first, ±5 min, aliases, 404 unknown order, dedupe + saga hook in one transaction). Gateway routes + webhook permitAll; fixed `X-User-Id: anonymousUser` leak. Full build green (71 tests), mutation-checked. Design doc `docs/design/checkout-api.md`. Code by Claude (build mode).
@@ -36,7 +36,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- feat/checkout-saga: items 6, 7, 9 (merge allowed by Dhanvin's standing permission, 12-23 night).
+- none (docs/saga-live-check: this status update).
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -69,7 +69,7 @@ Read this first in a cloud session.
 19. Submit before 23:59.
 
 **Learning (daily)**
-- D: Day 2 practice Q1-Q3 (still open). Day 3 Notion concepts page tonight (C).
+- D: Day 2 practice Q1-Q3 and Day 3 practice Q1-Q3 (both open). Day 3 Notion page done (C). Walkthrough: read `docs/design/checkout-saga.md` §7 (the saga was built in build mode).
 
 **Housekeeping**
 - C: `chore/` bump `actions/checkout` + `actions/setup-java` (Node 20 deprecation).
@@ -106,7 +106,7 @@ Read this first in a cloud session.
 - 2026-12-22 (pc): start-of-day checks green. Merged PRs #3–#6: Redpanda in tests, V2 schema, explicit connection schema (latent search_path bug: tables were found only because DB user name == schema name), guarded reserve + release with the concurrency spec green. Warm-up drill: Q4 mechanism right (missed restock-in-same-tx + phantom stock), Q7 fixes right (missed the failure chain and bucketed stock).
 
 ## Learning notes
-Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea) · [Day 2, 2026-12-22](https://app.notion.com/p/43e80e893b1981e8ba9ff5464c69cc50) (practice questions at the end, concrete timeline format)
+Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea) · [Day 2, 2026-12-22](https://app.notion.com/p/43e80e893b1981e8ba9ff5464c69cc50) (practice questions at the end, concrete timeline format) · [Day 3, 2026-12-23](https://app.notion.com/p/43f80e893b198147854ef606e5d834b5) (saga, pivot, outbox, idempotent consumer, reconciliation; 3 practice questions)
 
 - 2026-12-22: claim-then-act for idempotent reserve: INSERT ... ON CONFLICT on the partial unique index first, stock second; sold-out path must setRollbackOnly (returning a value commits). Answered the 'retry #1 rolls back' trap with the right conclusion but no mechanism (ON CONFLICT waits for the other transaction, then inserts). Missed the adjacent case: conflict seen, then the hold vanishes before the SELECT.
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
