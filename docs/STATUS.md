@@ -37,7 +37,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- #19 `fix/saga-paid-timer-payment-retry`: PAID timer + payment-create retry + drawbacks into DECISIONS/OPTIMIZATIONS. Waiting for Dhanvin's review and "merge PR #19".
+- none (docs/study-guide-link: this status update). PR #19 merged.
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -91,7 +91,8 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
-- 2026-12-24 (pc): added the plain-words glossary (page 0) and the requirements → decisions map (page 13) to the Notion study guide; CLAUDE.md §1d: every session keeps the guide in sync with merged changes (DECISIONS #88).
+- 2026-12-24 (pc): added the plain-words glossary (page 0) and the requirements → decisions map (page 13) to the Notion study guide; CLAUDE.md §1d: every session keeps the guide in sync with merged changes (DECISIONS #88). Merged PRs #20 and #21 on approval.
+- 2026-12-24 (pc): merged PR #19 on Dhanvin's approval ("if all tests pass you can accept the PRs"); wrote the 12-chapter Notion architecture study guide.
 - 2026-12-24 (pc, ~2am): drawbacks review of Day 3 (4 correctness gaps, design smells, process mistakes incl. Claude stretching the merge permission, DECISIONS #85). Dhanvin: write them down, build fixes 1 and 2 → PR #19.
 - 2026-12-23 (pc, late night): Dhanvin short on time: "continue building today's goals, permission to merge pending PRs". Merged PR #16; built the saga + both consumers + saga tests (items 6, 7, 9) in build mode. DECISIONS #69-#80, O7.
 - 2026-12-23 (pc, night): saga concept + drill 1.5/4, retest 3.5/4. Merged PR #15 on approval, deploy green, live smoke test (see Done). Built the outbox relay in build mode; DECISIONS #61-#68, O5-O6.
@@ -110,6 +111,8 @@ Read this first in a cloud session.
 
 ## Learning notes
 Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d80e893b198143ba1afe398ce3f6ea) · [Day 2, 2026-12-22](https://app.notion.com/p/43e80e893b1981e8ba9ff5464c69cc50) (practice questions at the end, concrete timeline format) · [Day 3, 2026-12-23](https://app.notion.com/p/43f80e893b198147854ef606e5d834b5) (saga, pivot, outbox, idempotent consumer, reconciliation; 3 practice questions)
+
+**Architecture study guide (Notion, 12 chapters, end to end, for travel):** [Blinkut Flash Sale: architecture study guide](https://app.notion.com/p/43f80e893b1981b7a475d7d82082fba1): services, inventory, expiry, checkout + webhook, payment-mock, outbox + consumers, saga + timers, golden path, race timelines, DECISIONS #1-#87, gaps + 10x, self-test (20 questions + the walkthrough four, answers in toggles). State as of PR #19.
 
 - 2026-12-22: claim-then-act for idempotent reserve: INSERT ... ON CONFLICT on the partial unique index first, stock second; sold-out path must setRollbackOnly (returning a value commits). Answered the 'retry #1 rolls back' trap with the right conclusion but no mechanism (ON CONFLICT waits for the other transaction, then inserts). Missed the adjacent case: conflict seen, then the hold vanishes before the SELECT.
 - 2026-12-22: release plan: first said 'no row → error' (wrong: idempotent no-op returns false) and 'update then insert' (it's two updates). Learn: UPDATE ... RETURNING instead of SELECT-then-UPDATE; assert the restock changed 1 row.
