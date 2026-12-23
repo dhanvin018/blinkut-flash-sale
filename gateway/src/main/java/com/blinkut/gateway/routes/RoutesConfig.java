@@ -4,6 +4,7 @@ import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFu
 import static org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route;
 import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http;
 
+import com.blinkut.gateway.limits.UserRateLimiter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,9 +16,11 @@ import org.springframework.web.servlet.function.ServerResponse;
 class RoutesConfig {
 
     @Bean
-    RouterFunction<ServerResponse> inventoryRoutes(@Value("${services.inventory-url}") String inventoryUrl) {
+    RouterFunction<ServerResponse> inventoryRoutes(@Value("${services.inventory-url}") String inventoryUrl,
+            UserRateLimiter limiter) {
         return route("inventory-reserve")
                 .POST("/api/cart/reserve", http())
+                .filter(limiter.filter("reserve"))
                 .before(uri(inventoryUrl))
                 .before(UserHeaderFilter.userIdFromToken())
                 .build();
@@ -39,13 +42,21 @@ class RoutesConfig {
      * with no token, none is set.
      */
     @Bean
-    RouterFunction<ServerResponse> checkoutRoutes(@Value("${services.checkout-url}") String checkoutUrl) {
-        return route("checkout")
+    RouterFunction<ServerResponse> checkoutRoutes(@Value("${services.checkout-url}") String checkoutUrl,
+            UserRateLimiter limiter) {
+        // Rate limit on checkout only: order polling (GET) is cheap and the webhook has no user.
+        RouterFunction<ServerResponse> checkout = route("checkout")
                 .POST("/api/checkout", http())
+                .filter(limiter.filter("checkout"))
+                .before(uri(checkoutUrl))
+                .before(UserHeaderFilter.userIdFromToken())
+                .build();
+        RouterFunction<ServerResponse> rest = route("checkout-other")
                 .GET("/api/orders/{id}", http())
                 .POST("/api/payments/webhook", http())
                 .before(uri(checkoutUrl))
                 .before(UserHeaderFilter.userIdFromToken())
                 .build();
+        return checkout.and(rest);
     }
 }

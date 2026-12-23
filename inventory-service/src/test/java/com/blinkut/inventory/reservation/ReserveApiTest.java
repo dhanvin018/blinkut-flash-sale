@@ -81,6 +81,23 @@ class ReserveApiTest {
 
     // --- helpers -------------------------------------------------------------------------
 
+    @Test
+    void afterSellOutTheFastPathStill409sOthersAndGivesHoldersTheirHoldBack() {
+        seed(store, "p1", 1);
+        Resp alice = reserve("alice", body(store, "p1", 1));
+        assertThat(alice.status()).isEqualTo(201);
+        assertThat(reserve("bob", body(store, "p1", 1)).status()).as("sets the sold-out flag").isEqualTo(409);
+
+        assertThat(reserve("carol", body(store, "p1", 1)).status()).as("fast path, no database").isEqualTo(409);
+        Resp retry = reserve("alice", body(store, "p1", 1));
+        assertThat(retry.status()).as("a holder's retry is still idempotent").isEqualTo(200);
+        assertThat(reservationId(retry)).isEqualTo(reservationId(alice));
+
+        // Stock comes back (re-seed) → flag cleared after commit → the next reserve gets a unit.
+        seed(store, "p1", 1);
+        assertThat(reserve("dave", body(store, "p1", 1)).status()).isEqualTo(201);
+    }
+
     private Resp reserve(String userId, String json) {
         return http.post().uri("/api/cart/reserve")
                 .headers(h -> { if (userId != null) h.set("X-User-Id", userId); })

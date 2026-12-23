@@ -1,5 +1,6 @@
 package com.blinkut.inventory.reservation;
 
+import com.blinkut.inventory.admission.SoldOutFlags;
 import com.blinkut.inventory.outbox.Outbox;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -34,13 +35,27 @@ public class JdbcReservationService implements ReservationService {
     private final TransactionTemplate tx;
     private final Duration ttl;
     private final Outbox outbox;
+    private final SoldOutFlags soldOut;
 
     public JdbcReservationService(JdbcClient jdbc, PlatformTransactionManager txManager,
-            @Value("${inventory.reservation.ttl:PT5M}") Duration ttl, Outbox outbox) {
+            @Value("${inventory.reservation.ttl:PT5M}") Duration ttl, Outbox outbox, SoldOutFlags soldOut) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(txManager);
         this.ttl = ttl;
         this.outbox = outbox;
+        this.soldOut = soldOut;
+    }
+
+    @Override
+    public Optional<UUID> liveHold(String userId, String storeId, String productId) {
+        return jdbc.sql("""
+                SELECT id FROM reservation
+                 WHERE user_id = :user AND store_id = :store AND product_id = :product
+                   AND status = 'HELD' AND expires_at > now()
+                """)
+                .param("user", userId).param("store", storeId).param("product", productId)
+                .query(UUID.class)
+                .optional();
     }
 
     /**
@@ -202,6 +217,8 @@ public class JdbcReservationService implements ReservationService {
                         + held.productId() + " while releasing reservation " + reservationId);
             }
 
+            // Stock is back: drop the sold-out hint once this commits (ADR 0005 §3).
+            soldOut.clearAfterCommit(held.storeId(), held.productId());
             appendStockEvent(outbox, "StockReleased", held.storeId(), held.productId(), restocked.get(),
                     Map.of("reservation_id", reservationId, "qty", held.qty(), "reason", reason.name()));
             return true;

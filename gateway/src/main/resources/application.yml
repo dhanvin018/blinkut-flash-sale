@@ -4,6 +4,12 @@ spring:
   threads:
     virtual:
       enabled: true
+  # Upstream timeouts (ADR 0005 §5): a slow service fails fast (5xx) instead of piling up requests.
+  # Virtual threads mean a slow inventory can't exhaust threads for catalog or checkout either.
+  http:
+    clients:
+      connect-timeout: ${UPSTREAM_CONNECT_TIMEOUT:1s}
+      read-timeout: ${UPSTREAM_READ_TIMEOUT:5s}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -40,6 +46,11 @@ services:
   inventory-url: ${INVENTORY_URL:http://localhost:8082}
   checkout-url: ${CHECKOUT_URL:http://localhost:8083}
   catalog-url: ${CATALOG_URL:http://localhost:8081}
+
+gateway:
+  rate-limit:
+    per-user-rate: ${RATE_LIMIT_PER_USER_RATE:5}
+    per-user-burst: ${RATE_LIMIT_PER_USER_BURST:10}
 
 eval:
   hooks:

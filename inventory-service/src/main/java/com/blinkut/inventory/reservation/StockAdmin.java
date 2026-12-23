@@ -1,5 +1,6 @@
 package com.blinkut.inventory.reservation;
 
+import com.blinkut.inventory.admission.SoldOutFlags;
 import com.blinkut.inventory.outbox.Outbox;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,10 +17,12 @@ public class StockAdmin {
 
     private final JdbcClient jdbc;
     private final Outbox outbox;
+    private final SoldOutFlags soldOut;
 
-    public StockAdmin(JdbcClient jdbc, Outbox outbox) {
+    public StockAdmin(JdbcClient jdbc, Outbox outbox, SoldOutFlags soldOut) {
         this.jdbc = jdbc;
         this.outbox = outbox;
+        this.soldOut = soldOut;
     }
 
     /**
@@ -61,5 +64,6 @@ public class StockAdmin {
         // StockSet carries the absolute level: the catalog learns the item exists, and a replay that
         // starts here needs no earlier events (DECISIONS #89).
         JdbcReservationService.appendStockEvent(outbox, "StockSet", storeId, productId, row, Map.of());
+        soldOut.clearAfterCommit(storeId, productId);
     }
 }
