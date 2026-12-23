@@ -14,4 +14,5 @@ public record Order(
         long amount,
         OrderStatus status,
         String paymentId,
-        Instant createdAt) {}
+        Instant createdAt,
+        String correlationId) {}

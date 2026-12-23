@@ -121,9 +121,27 @@ class OrderEventsConsumerTest {
     }
 
     private void send(UUID eventId, String type, UUID reservation) {
+        send(eventId, type, reservation, "corr-" + eventId);
+    }
+
+    private void send(UUID eventId, String type, UUID reservation, String correlationId) {
         String json = "{\"event_id\":\"" + eventId + "\",\"event_type\":\"" + type + "\",\"event_version\":1,"
+                + "\"correlation_id\":\"" + correlationId + "\","
                 + "\"order_id\":\"" + UUID.randomUUID() + "\",\"reservation_id\":\"" + reservation + "\"}";
         kafka.send("order.events", reservation.toString(), json).join();
+    }
+
+    @Test
+    @DisplayName("M7: the reply event carries the correlation_id of the event that caused it")
+    void correlationIdFlowsFromEventToReply() {
+        UUID r = hold();
+        send(UUID.randomUUID(), "OrderPaid", r, "checkout-req-42");
+        await().atMost(WAIT).until(() -> replies(r).size() == 1);
+        String correlation = jdbc.sql("""
+                SELECT payload->>'correlation_id' FROM outbox
+                 WHERE msg_key = :k AND event_type = 'ReservationConfirmed'
+                """).param("k", r.toString()).query(String.class).single();
+        assertThat(correlation).isEqualTo("checkout-req-42");
     }
 
     private List<String> replies(UUID reservation) {

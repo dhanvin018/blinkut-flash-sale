@@ -93,7 +93,8 @@ public class CheckoutService {
         }
 
         Order candidate = new Order(UUID.randomUUID(), userId, reservationId, r.storeId(), r.productId(),
-                r.qty(), r.qty() * unitPrice, OrderStatus.PAYMENT_PENDING, null, null);
+                r.qty(), r.qty() * unitPrice, OrderStatus.PAYMENT_PENDING, null, null,
+                com.blinkut.checkout.observability.Correlation.current());
         record Created(Order order, JsonReply reply) {}
         Created created = tx.execute(status -> {
             Optional<Order> inserted = orders.insertIfAbsent(candidate);

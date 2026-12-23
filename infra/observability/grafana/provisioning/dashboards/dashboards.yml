@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: blinkut
+    folder: Blinkut
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

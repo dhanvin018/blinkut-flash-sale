@@ -13,7 +13,7 @@ chmod 600 .env
 aws ssm get-parameter --name /blinkut/ghcr-token --with-decryption --query Parameter.Value --output text \
   | docker login ghcr.io -u dhanvin018 --password-stdin >/dev/null
 
-COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps"
+COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps --profile obs"
 $COMPOSE pull --quiet
 $COMPOSE up -d --no-build --remove-orphans
 
@@ -23,6 +23,9 @@ for i in $(seq 1 60); do
     echo "HEALTHY after $((i*5))s: https://${SITE}/actuator/health (tag ${TAG})"
     docker image prune -f >/dev/null
     $COMPOSE ps --format '{{.Service}}: {{.Status}}'
+    # Capacity check on every deploy (8 GB VM shared by everything; OPTIMIZATIONS O20).
+    free -m | awk 'NR<=2'
+    docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | sort
     exit 0
   fi
   sleep 5

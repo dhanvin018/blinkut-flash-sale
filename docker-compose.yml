@@ -2,6 +2,8 @@
 # Ports are bound to 127.0.0.1: services and infra are never reachable from outside (ADR 0001, D2).
 # Full stack:  docker compose --profile apps up -d --build
 # Debug UI:    docker compose --profile tools up -d (Redpanda Console on :8090)
+# Observability (M7): docker compose --profile obs up -d → Grafana http://localhost:3000 (dashboard "Blinkut"),
+#              Prometheus :9090, Loki :3100. The ops MCP server (ops-mcp/) reads Prometheus and Loki.
 name: blinkut
 
 x-app: &app
@@ -136,7 +138,64 @@ services:
     image: ghcr.io/dhanvin018/blinkut-notification-worker:${TAG:-local}
     environment: { <<: *app-env, DB_USER: notification, DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:-notification}" }
 
+  # --- Observability (M7, DECISIONS #101). Loopback ports only; on the VM reach them via SSM port forwarding.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["obs"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d",
+              "--storage.tsdb.path=/prometheus", "--web.enable-lifecycle"]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 256m
+
+  loki:
+    image: grafana/loki:3.5.3
+    profiles: ["obs"]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./infra/observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki:/loki
+    ports: ["127.0.0.1:3100:3100"]
+    mem_limit: 256m
+
+  alloy:
+    image: grafana/alloy:v1.10.2
+    profiles: ["obs"]
+    restart: unless-stopped
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data",
+              "/etc/alloy/config.alloy"]
+    volumes:
+      - ./infra/observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    mem_limit: 160m
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: ["obs"]
+    restart: unless-stopped
+    environment:
+      # Read-only dashboards for anyone who can reach the loopback port; no login form, no sign-up.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/blinkut.json
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus, loki]
+    mem_limit: 192m
+
 volumes:
+  prometheus:
+  loki:
   pgdata:
   pginventory:
   redpanda:

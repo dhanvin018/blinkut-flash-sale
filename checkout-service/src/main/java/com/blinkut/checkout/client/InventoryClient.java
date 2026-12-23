@@ -35,7 +35,8 @@ public class InventoryClient {
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(timeout);
         f.setReadTimeout(timeout);
-        this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(f).build();
+        this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(f)
+                .requestInterceptor(com.blinkut.checkout.observability.Correlation.propagate()).build();
     }
 
     /**
