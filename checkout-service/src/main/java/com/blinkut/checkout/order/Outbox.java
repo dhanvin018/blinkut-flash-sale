@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Writes events to the outbox table in the caller's transaction (ADR 0004): the event exists if and
- * only if the business change committed (no dual write). The relay that publishes them is backlog item 8.
+ * only if the business change committed (no dual write). {@link com.blinkut.checkout.outbox.OutboxRelay} publishes them.
  */
 @Component
 public class Outbox {
