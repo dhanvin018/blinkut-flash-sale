@@ -19,3 +19,5 @@ out/
 .vscode/
 .DS_Store
 Thumbs.db
+ops-mcp/.venv/
+__pycache__/

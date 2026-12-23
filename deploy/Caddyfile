@@ -1,5 +1,16 @@
 # HTTPS via Let's Encrypt for <ip>.sslip.io; everything goes to the gateway (ADR 0001).
 {$SITE_ADDRESS} {
 	encode zstd gzip
-	reverse_proxy gateway:8080
+	# Only health is public; metrics and other actuator endpoints stay inside (Prometheus scrapes the
+	# gateway directly on the compose network). DECISIONS #101.
+	@health path /actuator/health /actuator/health/*
+	handle @health {
+		reverse_proxy gateway:8080
+	}
+	handle /actuator/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy gateway:8080
+	}
 }

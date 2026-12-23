@@ -64,7 +64,13 @@ public class PaymentService implements DisposableBean {
         }
         byId.put(fresh.paymentId(), fresh);
         Duration delay = randomDelay();
-        outcomes.schedule(() -> settle(fresh), delay.toMillis(), TimeUnit.MILLISECONDS);
+        // The outcome runs later on a timer thread: carry the creating request's correlation id there (M7).
+        String correlation = com.blinkut.paymentmock.observability.Correlation.current();
+        outcomes.schedule(() -> {
+            try (var ignored = com.blinkut.paymentmock.observability.Correlation.use(correlation)) {
+                settle(fresh);
+            }
+        }, delay.toMillis(), TimeUnit.MILLISECONDS);
         log.info("payment created payment={} order={} amount={} outcomeInMs={}",
                 fresh.paymentId(), orderId, amount, delay.toMillis());
         return new Created(fresh, true);

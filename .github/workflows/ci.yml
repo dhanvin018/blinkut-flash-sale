@@ -27,6 +27,15 @@ jobs:
       # Testcontainers uses the runner's Docker for Postgres, Kafka and Redis.
       - run: ./mvnw -B -ntp verify
 
+  ops-mcp:
+    # The AI ops MCP server (M7): Python, tested against fake Prometheus/Loki.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --directory ops-mcp pytest -q
+
   images:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test

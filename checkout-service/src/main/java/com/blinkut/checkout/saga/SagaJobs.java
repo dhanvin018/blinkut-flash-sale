@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import com.blinkut.checkout.observability.Correlation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -74,6 +76,8 @@ public class SagaJobs {
                 job.run();
             } catch (RuntimeException e) {
                 log.warn("saga job failed: {}", e.toString());
+            } finally {
+                MDC.remove(Correlation.MDC_KEY); // set per order below
             }
         }
     }
@@ -124,6 +128,8 @@ public class SagaJobs {
     public int createMissingPayments() {
         int created = 0;
         for (Order o : orders.pendingWithoutPayment(CREATE_GRACE, paymentTimeout, batch)) {
+            // M7: a timer's work is logged (and its events stamped) with the id of the original checkout.
+            MDC.put(Correlation.MDC_KEY, Correlation.accept(o.correlationId()));
             try {
                 PaymentClient.Payment p = payments.create(o.id(), o.amount());
                 if (orders.setPaymentId(o.id(), p.paymentId())) {
@@ -146,6 +152,8 @@ public class SagaJobs {
     public int resendStalePaid() {
         int resent = 0;
         for (Order o : orders.staleInStatus(OrderStatus.PAID, paidTimeout, batch)) {
+            // M7: a timer's work is logged (and its events stamped) with the id of the original checkout.
+            MDC.put(Correlation.MDC_KEY, Correlation.accept(o.correlationId()));
             if (Boolean.TRUE.equals(tx.execute(s -> saga.resendPaid(o.id())))) {
                 resent++;
             }
@@ -160,6 +168,8 @@ public class SagaJobs {
     public int expireOverdue() {
         int decided = 0;
         for (Order o : orders.staleInStatus(OrderStatus.PAYMENT_PENDING, paymentTimeout, batch)) {
+            // M7: a timer's work is logged (and its events stamped) with the id of the original checkout.
+            MDC.put(Correlation.MDC_KEY, Correlation.accept(o.correlationId()));
             try {
                 if (reconcile(o)) {
                     decided++;
@@ -232,6 +242,8 @@ public class SagaJobs {
     public int refundPending() {
         int done = 0;
         for (Order o : orders.staleInStatus(OrderStatus.REFUNDING, Duration.ZERO, batch)) {
+            // M7: a timer's work is logged (and its events stamped) with the id of the original checkout.
+            MDC.put(Correlation.MDC_KEY, Correlation.accept(o.correlationId()));
             try {
                 String paymentId = o.paymentId() != null ? o.paymentId()
                         : payments.byOrder(o.id()).map(PaymentClient.Payment::paymentId).orElse(null);

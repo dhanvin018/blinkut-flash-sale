@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 public class OrderRepository {
 
     private static final String COLUMNS =
-            "id, user_id, reservation_id, store_id, product_id, qty, amount, status, payment_id, created_at";
+            "id, user_id, reservation_id, store_id, product_id, qty, amount, status, payment_id, created_at, correlation_id";
 
     private final JdbcClient jdbc;
 
@@ -31,8 +31,9 @@ public class OrderRepository {
      */
     public Optional<Order> insertIfAbsent(Order o) {
         return jdbc.sql("""
-                INSERT INTO orders (id, user_id, reservation_id, store_id, product_id, qty, amount, status)
-                VALUES (:id, :user, :reservation, :store, :product, :qty, :amount, 'PAYMENT_PENDING')
+                INSERT INTO orders (id, user_id, reservation_id, store_id, product_id, qty, amount, status,
+                                    correlation_id)
+                VALUES (:id, :user, :reservation, :store, :product, :qty, :amount, 'PAYMENT_PENDING', :correlation)
                 ON CONFLICT (reservation_id) DO NOTHING
                 RETURNING %s
                 """.formatted(COLUMNS))
@@ -43,6 +44,7 @@ public class OrderRepository {
                 .param("product", o.productId())
                 .param("qty", o.qty())
                 .param("amount", o.amount())
+                .param("correlation", o.correlationId())
                 .query(OrderRepository::map)
                 .optional();
     }
@@ -148,6 +150,7 @@ public class OrderRepository {
                 rs.getLong("amount"),
                 OrderStatus.valueOf(rs.getString("status")),
                 rs.getString("payment_id"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(),
+                rs.getString("correlation_id"));
     }
 }

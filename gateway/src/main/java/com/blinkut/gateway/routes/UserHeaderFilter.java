@@ -22,6 +22,11 @@ public final class UserHeaderFilter {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             return ServerRequest.from(request)
                     .headers(h -> {
+                        // M7: the id the Correlation filter chose for this request goes downstream.
+                        String correlation = com.blinkut.gateway.observability.Correlation.current();
+                        if (correlation != null) {
+                            h.set(com.blinkut.gateway.observability.Correlation.HEADER, correlation);
+                        }
                         h.remove(USER_ID);
                         // Only a validated JWT sets a user. On permitAll routes (webhook, eval) Spring puts an
                         // AnonymousAuthenticationToken here, which also says isAuthenticated() == true and is

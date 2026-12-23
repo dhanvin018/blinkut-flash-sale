@@ -27,6 +27,8 @@ class SecurityConfig {
                         // /error; without this the default deny turns every error into a 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        // Prometheus scrapes this on the compose network; Caddy answers 404 for it outside.
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/eval/setup").permitAll()
                         // The payment provider has no JWT: it authenticates with X-Signature, which
                         // checkout verifies (DECISIONS #46). Unsigned calls die there with 401.
