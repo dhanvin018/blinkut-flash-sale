@@ -50,9 +50,9 @@ Read this first in a cloud session.
 7. ~~C: tests~~ done (`CheckoutSagaTest`, `OrderEventsConsumerTest`): happy path, duplicate webhook, failed payment, timeout, late success after expiry → refund, same reservation with two Idempotency-Keys → one order.
 
 **Thu 12-24 (remote): M4 events** (ADR 0004)
-8. ~~C: outbox relay~~ done (`feat/outbox-relay`). Still to do: event JSON Schemas in `docs/events/` + validation test. D: inventory's outbox appends (TODOs in `JdbcReservationService`).
+8. ~~C: outbox relay~~ done (`feat/outbox-relay`). ~~Event JSON Schemas + contract tests~~ done (`docs/events/`, DECISIONS #93). ~~Inventory stock events~~ done by C in build mode (#89, #94).
 9. ~~D: idempotent consumers~~ done by C in build mode (`feat/checkout-saga`): idempotent consumers (dedupe table): inventory on OrderPaid/OrderFailed/OrderExpired, checkout on ReservationConfirmed/Rejected.
-10. C: catalog read model fed by stock events → `GET /api/stores/:storeId/products` (M1 contract), updated within seconds; replay script.
+10. ~~C: catalog read model~~ done (`feat/m4-stock-events-catalog`): `GET /api/stores/:storeId/products` (public, cached, evicted by events), idempotent by version, `deploy/replay-catalog.sh` (#90, #91). ~~Notification worker~~ done (#92).
 
 **Fri 12-25: M5 spike protection** (ADR 0005 to write first)
 11. C: measure O1 first (pg wait events, Hikari pending, CPU during a hammer).
@@ -91,6 +91,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-24 (pc, night): Dhanvin: "design and implement M requirements" until task 17, build mode, Claude decides and records options. PR A (M4): stock events, catalog read model + endpoint + cache + replay, notification worker, event schemas + contract tests. DECISIONS #89-#94, O16-O17.
 - 2026-12-24 (pc): added the plain-words glossary (page 0) and the requirements → decisions map (page 13) to the Notion study guide; CLAUDE.md §1d: every session keeps the guide in sync with merged changes (DECISIONS #88). Merged PRs #20 and #21 on approval.
 - 2026-12-24 (pc): merged PR #19 on Dhanvin's approval ("if all tests pass you can accept the PRs"); wrote the 12-chapter Notion architecture study guide.
 - 2026-12-24 (pc, ~2am): drawbacks review of Day 3 (4 correctness gaps, design smells, process mistakes incl. Claude stretching the merge permission, DECISIONS #85). Dhanvin: write them down, build fixes 1 and 2 → PR #19.

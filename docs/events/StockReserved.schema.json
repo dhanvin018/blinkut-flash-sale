@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.example/events/StockReserved.schema.json",
+  "title": "StockReserved",
+  "description": "A hold took units. available/version are the values after the change.",
+  "x-topic": "inventory.events",
+  "x-key": "store_id:product_id",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "aggregate_id",
+    "store_id",
+    "product_id",
+    "available",
+    "version",
+    "reservation_id",
+    "qty"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "StockReserved"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "= the Kafka message key: store_id:product_id"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "request that caused this event (M7); optional"
+    },
+    "store_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "available": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reservation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "qty": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": true
+}

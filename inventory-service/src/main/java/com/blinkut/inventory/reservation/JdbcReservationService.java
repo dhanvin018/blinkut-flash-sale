@@ -1,6 +1,9 @@
 package com.blinkut.inventory.reservation;
 
+import com.blinkut.inventory.outbox.Outbox;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,12 +33,31 @@ public class JdbcReservationService implements ReservationService {
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final Duration ttl;
+    private final Outbox outbox;
 
     public JdbcReservationService(JdbcClient jdbc, PlatformTransactionManager txManager,
-            @Value("${inventory.reservation.ttl:PT5M}") Duration ttl) {
+            @Value("${inventory.reservation.ttl:PT5M}") Duration ttl, Outbox outbox) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(txManager);
         this.ttl = ttl;
+        this.outbox = outbox;
+    }
+
+    /**
+     * Stock events for the catalog read model (ADR 0004, DECISIONS #89). Written in the same transaction
+     * as the stock change (outbox: no dual write), while this transaction still holds the stock row's
+     * lock, so for one (store, product) the outbox ids are in commit order. Key {@code store:product}:
+     * same partition, same order. {@code version} lets the catalog ignore old or repeated events.
+     */
+    static void appendStockEvent(Outbox outbox, String type, String storeId, String productId,
+            StockRow row, Map<String, Object> extra) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("store_id", storeId);
+        fields.put("product_id", productId);
+        fields.put("available", row.available());
+        fields.put("version", row.version());
+        fields.putAll(extra);
+        outbox.append(Outbox.INVENTORY_EVENTS, storeId + ":" + productId, type, fields);
     }
 
     @Override
@@ -110,24 +132,27 @@ public class JdbcReservationService implements ReservationService {
 
         // 3. We own the claim: guarded decrement. Waiters on the row lock re-check the WHERE against the
         //    latest committed row, so the last unit can be taken once.
-        int updated = jdbc.sql("""
+        Optional<StockRow> updated = jdbc.sql("""
                 UPDATE stock
                    SET available = available - :qty, version = version + 1, updated_at = now()
                  WHERE store_id = :store AND product_id = :product AND available >= :qty
+                RETURNING available, version
                 """)
                 .param("qty", qty)
                 .param("store", storeId)
                 .param("product", productId)
-                .update();
+                .query(StockRow.MAPPER)
+                .optional();
 
-        if (updated == 0) {
+        if (updated.isEmpty()) {
             // 4. Sold out (or no such product). We return instead of throwing, so the template would
             //    COMMIT the claim row: mark the transaction rollback-only to undo it.
             status.setRollbackOnly();
             return new ReserveResult.SoldOut();
         }
 
-        // TODO outbox (Thu): StockReserved event with the new available + version, same transaction.
+        appendStockEvent(outbox, "StockReserved", storeId, productId, updated.get(),
+                Map.of("reservation_id", claimed.get(), "qty", qty));
         return new ReserveResult.Reserved(claimed.get(), false);
     }
 
@@ -158,24 +183,27 @@ public class JdbcReservationService implements ReservationService {
             // 3. Give the units back, in the same transaction, so stock returns exactly once (no phantom
             //    stock). Same lock order as reserve (reservation, then stock): no deadlock between them.
             HeldItem held = item.get();
-            int restocked = jdbc.sql("""
+            Optional<StockRow> restocked = jdbc.sql("""
                     UPDATE stock
                        SET available = available + :qty, version = version + 1, updated_at = now()
                      WHERE store_id = :store AND product_id = :product
+                    RETURNING available, version
                     """)
                     .param("qty", held.qty())
                     .param("store", held.storeId())
                     .param("product", held.productId())
-                    .update();
+                    .query(StockRow.MAPPER)
+                    .optional();
 
-            if (restocked != 1) {
+            if (restocked.isEmpty()) {
                 // Should be impossible (a reservation only exists after its stock row was decremented).
                 // Throwing rolls back step 1 too, so we never mark RELEASED without returning the units.
                 throw new IllegalStateException("no stock row for " + held.storeId() + "/"
                         + held.productId() + " while releasing reservation " + reservationId);
             }
 
-            // TODO outbox (Thu): StockReleased event with the new available + version, same transaction.
+            appendStockEvent(outbox, "StockReleased", held.storeId(), held.productId(), restocked.get(),
+                    Map.of("reservation_id", reservationId, "qty", held.qty(), "reason", reason.name()));
             return true;
         });
         return Boolean.TRUE.equals(released);
@@ -224,6 +252,12 @@ public class JdbcReservationService implements ReservationService {
                 default -> new ConfirmResult.Rejected(reservationId, ConfirmResult.Why.EXPIRED);
             };
         });
+    }
+
+    /** A stock row after a change: what the catalog read model needs. */
+    record StockRow(int available, long version) {
+        static final org.springframework.jdbc.core.RowMapper<StockRow> MAPPER =
+                (rs, n) -> new StockRow(rs.getInt("available"), rs.getLong("version"));
     }
 
     /** A HELD reservation found on the conflict path, and whether its TTL has passed. */

@@ -31,6 +31,9 @@ class SecurityConfig {
                         // The payment provider has no JWT: it authenticates with X-Signature, which
                         // checkout verifies (DECISIONS #46). Unsigned calls die there with 401.
                         .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
+                        // Browsing the catalog needs no login: it is public product data, and keeping it
+                        // token-free lets it be cached by anyone (DECISIONS #91).
+                        .requestMatchers(HttpMethod.GET, "/api/stores/*/products").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(rs -> rs.jwt(Customizer.withDefaults()))

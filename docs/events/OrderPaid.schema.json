@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.example/events/OrderPaid.schema.json",
+  "title": "OrderPaid",
+  "description": "Payment succeeded; inventory must confirm the reservation (saga step).",
+  "x-topic": "order.events",
+  "x-key": "order_id",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "aggregate_id",
+    "order_id",
+    "reservation_id",
+    "store_id",
+    "product_id",
+    "qty",
+    "payment_id"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "OrderPaid"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "= the Kafka message key: order_id"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "request that caused this event (M7); optional"
+    },
+    "order_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reservation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "store_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "qty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "payment_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": true
+}

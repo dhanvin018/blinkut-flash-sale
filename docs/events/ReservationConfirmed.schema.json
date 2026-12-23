@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.example/events/ReservationConfirmed.schema.json",
+  "title": "ReservationConfirmed",
+  "description": "Inventory turned the hold into a sale (the saga's pivot).",
+  "x-topic": "inventory.events",
+  "x-key": "reservation_id",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "aggregate_id",
+    "reservation_id",
+    "order_id"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "ReservationConfirmed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "= the Kafka message key: reservation_id"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "request that caused this event (M7); optional"
+    },
+    "reservation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": true
+}

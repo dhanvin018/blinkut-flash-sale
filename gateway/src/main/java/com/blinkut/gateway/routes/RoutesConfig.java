@@ -23,6 +23,16 @@ class RoutesConfig {
                 .build();
     }
 
+    /** Catalog read model (M4): public, read-only. A client-sent X-User-Id is stripped like everywhere. */
+    @Bean
+    RouterFunction<ServerResponse> catalogRoutes(@Value("${services.catalog-url}") String catalogUrl) {
+        return route("catalog")
+                .GET("/api/stores/{storeId}/products", http())
+                .before(uri(catalogUrl))
+                .before(UserHeaderFilter.userIdFromToken())
+                .build();
+    }
+
     /**
      * Checkout (ADR 0003). {@code Idempotency-Key} passes through untouched. The webhook route keeps the
      * body byte-for-byte (the HMAC covers the raw bytes) and still strips a client-sent X-User-Id;

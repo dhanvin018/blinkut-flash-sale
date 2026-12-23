@@ -1,5 +1,7 @@
 package com.blinkut.inventory.reservation;
 
+import com.blinkut.inventory.outbox.Outbox;
+import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class StockAdmin {
 
     private final JdbcClient jdbc;
+    private final Outbox outbox;
 
-    public StockAdmin(JdbcClient jdbc) {
+    public StockAdmin(JdbcClient jdbc, Outbox outbox) {
         this.jdbc = jdbc;
+        this.outbox = outbox;
     }
 
     /**
@@ -34,16 +38,18 @@ public class StockAdmin {
      */
     @Transactional
     public void seed(String storeId, String productId, int stock) {
-        jdbc.sql("""
+        JdbcReservationService.StockRow row = jdbc.sql("""
                 INSERT INTO stock (store_id, product_id, available, version)
                 VALUES (:store, :product, :stock, 0)
                 ON CONFLICT (store_id, product_id)
                 DO UPDATE SET available = EXCLUDED.available, version = stock.version + 1
+                RETURNING available, version
                 """)
                 .param("store", storeId)
                 .param("product", productId)
                 .param("stock", stock)
-                .update();
+                .query(JdbcReservationService.StockRow.MAPPER)
+                .single();
         jdbc.sql("""
                 UPDATE reservation
                    SET status = 'RELEASED', release_reason = 'CANCELLED', updated_at = now()
@@ -52,5 +58,8 @@ public class StockAdmin {
                 .param("store", storeId)
                 .param("product", productId)
                 .update();
+        // StockSet carries the absolute level: the catalog learns the item exists, and a replay that
+        // starts here needs no earlier events (DECISIONS #89).
+        JdbcReservationService.appendStockEvent(outbox, "StockSet", storeId, productId, row, Map.of());
     }
 }
