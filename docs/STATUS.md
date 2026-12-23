@@ -55,8 +55,8 @@ Read this first in a cloud session.
 10. ~~C: catalog read model~~ done (`feat/m4-stock-events-catalog`): `GET /api/stores/:storeId/products` (public, cached, evicted by events), idempotent by version, `deploy/replay-catalog.sh` (#90, #91). ~~Notification worker~~ done (#92).
 
 **Fri 12-25: M5 spike protection** (ADR 0005 to write first)
-11. C: measure O1 first (pg wait events, Hikari pending, CPU during a hammer).
-12. D+C: ADR 0005; rate limit + concurrency limit → 429 + Retry-After on reserve; sold-out short-circuit (O1 fix 1); waiting room for flash products; caching with invalidation from events; catalog stays up when inventory is slow (timeouts/circuit breaker).
+11. ~~C: measure O1~~ moved into the load test (#15): before/after numbers in `load/README.md`.
+12. ~~ADR 0005 + spike protection~~ done (`feat/m5-spike-protection`, DECISIONS #95-#99): per-user rate limit, waiting room + 429 Retry-After, sold-out hint, upstream timeouts; catalog cache + isolation came with M4 (#91).
 
 **Sat 12-26: M6 + M7**
 13. C: correlation IDs across HTTP and events, RED metrics, dashboard.
