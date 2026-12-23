@@ -10,6 +10,7 @@ Read this first in a cloud session.
 - **Day 2 wrap-up done (PC):** Notion concepts page, growth log, sweeper design doc `docs/design/reservation-expiry.md`. Topics covered: test-first concurrency spec; claim-then-act with `INSERT ... ON CONFLICT` on a partial unique index; `setRollbackOnly` (returning a value commits); `UPDATE ... RETURNING` vs SELECT-then-UPDATE; same lock order = no deadlock; `search_path` trap; idempotent no-op vs error; JWT HS256 vs RS256/JWKS; never trust a client-sent identity header; Spring Security `/error` dispatch trap; re-seed trap and re-seed race (lock the row everyone goes through first); force-push avoided by merging; k6 init context runs per VU; correctness as a load-test threshold; closed vs open workload; Little's law and the hot row.
 
 ## Done
+- 2026-12-24: **Saga hardening** (`fix/saga-paid-timer-payment-retry`, PR #19, from the Day 3 drawbacks review): PAID gets a timer (re-send `OrderPaid` after 1 min without a reply, guarded); payment create tried once in the request and retried in the background within the payment window (a short provider outage no longer expires every order). V4 index covers PAID. 2 new saga tests, each seen failing with its job disabled; checkout module 45/45. DECISIONS #81-#87, O8-O15. Code by Claude (build mode, Dhanvin's request).
 - 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission. **PR #17 merged, deploy green; live end-to-end check:** 8 users reserve → checkout → GET polled: 6 CONFIRMED, 2 FAILED (payment-mock's 20% failure rate), all decided within 7.5 s of the last checkout.
 - 2026-12-23: **Outbox relay** (`feat/outbox-relay`, backlog item 5 → option (a), item 8 relay part): one relay per service (inventory, checkout), advisory-lock leader, batch of 100 in id order, all acks before marking published, rollback + retry on failure, own 100 ms scheduler, fail-fast producer, topics declared (6 partitions, 7 days), `outbox.published` counter + `outbox.oldest.unpublished.age` gauge. 7 new tests; mutation check: without the lock, 4 relays publish 1000 messages for 250 events. Design doc `docs/design/outbox-relay.md`. Code by Claude.
 - 2026-12-23: PR #15 merged (squash `1bf3e3d`), deploy green. **Live smoke test:** reserve 201 → checkout 201 `PAYMENT_PENDING` → same key replays byte-identical → other key same reservation 200 (existing order) → GET order without token 401, as another user 404 → webhook with a bad signature 401. Not checked live: payment-mock's webhook arriving (needs the VM log; the AWS connector was unauthorized this session).
@@ -36,7 +37,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- none (docs/saga-live-check: this status update).
+- #19 `fix/saga-paid-timer-payment-retry`: PAID timer + payment-create retry + drawbacks into DECISIONS/OPTIMIZATIONS. Waiting for Dhanvin's review and "merge PR #19".
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -90,6 +91,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-24 (pc, ~2am): drawbacks review of Day 3 (4 correctness gaps, design smells, process mistakes incl. Claude stretching the merge permission, DECISIONS #85). Dhanvin: write them down, build fixes 1 and 2 → PR #19.
 - 2026-12-23 (pc, late night): Dhanvin short on time: "continue building today's goals, permission to merge pending PRs". Merged PR #16; built the saga + both consumers + saga tests (items 6, 7, 9) in build mode. DECISIONS #69-#80, O7.
 - 2026-12-23 (pc, night): saga concept + drill 1.5/4, retest 3.5/4. Merged PR #15 on approval, deploy green, live smoke test (see Done). Built the outbox relay in build mode; DECISIONS #61-#68, O5-O6.
 - 2026-12-23 (pc, evening): merged #13 (merge commit, branch kept) then retargeted and merged #14; secret confirmed in prod (payment-mock up). Built items 3-4 in build mode; found and fixed the gateway anonymousUser header leak. DECISIONS #53-#60.
