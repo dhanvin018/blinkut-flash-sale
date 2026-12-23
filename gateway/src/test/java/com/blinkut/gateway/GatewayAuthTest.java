@@ -50,6 +50,7 @@ class GatewayAuthTest {
         registry.add("services.inventory-url", () -> "http://localhost:" + inventory.getAddress().getPort());
         // The same recorder stands in for checkout: tests assert on the forwarded path.
         registry.add("services.checkout-url", () -> "http://localhost:" + inventory.getAddress().getPort());
+        registry.add("services.catalog-url", () -> "http://localhost:" + inventory.getAddress().getPort());
     }
 
     @AfterAll
@@ -166,6 +167,19 @@ class GatewayAuthTest {
             assertThat(f.signature()).isEqualTo("t=1,v1=abc");
             assertThat(f.userId()).isNull();
         });
+    }
+
+    @Test
+    void catalogIsPublicReadOnlyAndDropsASpoofedUser() {
+        int status = http.get().uri("/api/stores/s1/products").header("X-User-Id", "mallory")
+                .exchange((q, r) -> r.getStatusCode().value());
+        assertThat(status).isEqualTo(201); // the fake's answer: forwarded without a token
+        assertThat(forwarded).singleElement().satisfies(f -> {
+            assertThat(f.path()).isEqualTo("/api/stores/s1/products");
+            assertThat(f.userId()).isNull();
+        });
+        int write = http.post().uri("/api/stores/s1/products").exchange((q, r) -> r.getStatusCode().value());
+        assertThat(write).as("no token, not a public route").isEqualTo(401);
     }
 
     @Test

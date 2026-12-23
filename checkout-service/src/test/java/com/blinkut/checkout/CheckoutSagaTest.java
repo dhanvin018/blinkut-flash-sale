@@ -17,7 +17,9 @@ import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import com.blinkut.checkout.saga.SagaJobs;
+import com.blinkut.checkout.contract.EventContract;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -326,6 +328,14 @@ class CheckoutSagaTest {
         return jdbc.sql("SELECT payment_id FROM orders WHERE id = :o").param("o", order).query(String.class).single();
     }
 
+    /** Producer side of the contract (M1, O11): every event the saga wrote matches docs/events. */
+    @AfterEach
+    void everyOrderEventMatchesItsSchema() {
+        for (String payload : jdbc.sql("SELECT payload::text FROM outbox").query(String.class).list()) {
+            assertThat(EventContract.problems(payload)).as(payload).isEmpty();
+        }
+    }
+
     private List<String> outbox(UUID order) {
         return jdbc.sql("SELECT event_type FROM outbox WHERE msg_key = :k ORDER BY id")
                 .param("k", order.toString()).query(String.class).list();
@@ -338,8 +348,11 @@ class CheckoutSagaTest {
     private void inventoryReply(UUID eventId, UUID order, String type, String reason) {
         UUID r = reservationOf(order);
         String json = "{\"event_id\":\"" + eventId + "\",\"event_type\":\"" + type + "\",\"event_version\":1,"
+                + "\"occurred_at\":\"" + java.time.Instant.now() + "\",\"aggregate_id\":\"" + r + "\","
                 + "\"reservation_id\":\"" + r + "\",\"order_id\":\"" + order + "\""
                 + (reason == null ? "" : ",\"reason\":\"" + reason + "\"") + "}";
+        // Consumer side of the contract: what checkout is tested with is what the schema promises.
+        assertThat(EventContract.problems(json)).as(json).isEmpty();
         kafka.send("inventory.events", r.toString(), json).join();
     }
 

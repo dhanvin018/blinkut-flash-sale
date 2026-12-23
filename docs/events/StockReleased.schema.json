@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.example/events/StockReleased.schema.json",
+  "title": "StockReleased",
+  "description": "A hold gave its units back (expired, payment failed, cancelled).",
+  "x-topic": "inventory.events",
+  "x-key": "store_id:product_id",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "aggregate_id",
+    "store_id",
+    "product_id",
+    "available",
+    "version",
+    "reservation_id",
+    "qty",
+    "reason"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "StockReleased"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "= the Kafka message key: store_id:product_id"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "request that caused this event (M7); optional"
+    },
+    "store_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "available": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reservation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "qty": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "reason": {
+      "enum": [
+        "EXPIRED",
+        "CANCELLED",
+        "PAYMENT_FAILED"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

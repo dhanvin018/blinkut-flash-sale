@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.example/events/StockSet.schema.json",
+  "title": "StockSet",
+  "description": "Stock was set to an absolute level (seed / restock). Read model: upsert if version is newer.",
+  "x-topic": "inventory.events",
+  "x-key": "store_id:product_id",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "aggregate_id",
+    "store_id",
+    "product_id",
+    "available",
+    "version"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "StockSet"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "= the Kafka message key: store_id:product_id"
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "request that caused this event (M7); optional"
+    },
+    "store_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "available": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true
+}
