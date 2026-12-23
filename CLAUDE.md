@@ -27,6 +27,43 @@ Cloud sessions run on a fresh copy of the repo with no access to Dhanvin's PC, A
 4. **Decision log:** every choice made in the session (design, trade-off, tool, process) gets a row in `docs/DECISIONS.md` in the same PR: what, why, what was rejected, who decided, where it lives.
 5. **Learning notes** in STATUS.md: concepts covered, mistakes made, what to practise. The PC session moves them into Dhanvin's growth log (`~/.claude/growth/progress.md`).
 6. **End-of-day concepts page (daily practice):** at the end of each working day, write a Notion page "Blinkut Round 2: concepts, <date>" covering every concept explored that day (the problem, the idea, the trade-off, how it showed up in this project, likely interview questions, Dhanvin's mistakes and fixes). Link it from STATUS.md. If the session can't reach Notion, write the content under "Learning notes" and the next PC session publishes it.
+7. **Notion study guide in sync (section 1d):** every merged change that touches design, behaviour, decisions, requirements or status updates the study guide in the same session.
+
+### 1d. Keep the Notion study guide in sync with the repo
+The study guide is how Dhanvin learns the system end to end (on his phone, while travelling) and the source for his quizzes. It must never describe a system that no longer exists.
+
+Hub: [Blinkut Flash Sale: architecture study guide](https://app.notion.com/p/43f80e893b1981b7a475d7d82082fba1). Pages:
+
+| Page | Notion id | Update it when the repo changes... |
+|---|---|---|
+| Hub (built / not built table, reading order) | `43f80e893b1981b7a475d7d82082fba1` | a feature becomes built or live; a page is added |
+| 0. Words to know first | `43f80e893b1981689147cd303c584d4c` | a new term appears anywhere in the guide |
+| 1. Problem and shape of the system | `43f80e893b198144b2edfd3eb84ad3b0` | services, data placement, trust, deployment |
+| 2. Inventory: zero oversell | `43f80e893b198191af89cbed1d799392` | reserve, release, confirm, stock schema |
+| 3. Reservation expiry | `43f80e893b1981d284bae711c14d48cb` | TTL, sweeper, lazy expiry |
+| 4. Checkout API and webhook | `43f80e893b198125a510f0cb90d1c168` | checkout, idempotency, webhook, gateway routes |
+| 5. Payment provider | `43f80e893b1981e6a416db22fe8337eb` | payment-mock, timers |
+| 6. Events: outbox, relay, broker, consumers | `43f80e893b1981738f5fe6c8a6c824ff` | events, topics, relay, consumers, catalog read model, replay |
+| 7. Checkout saga | `43f80e893b1981e798c0d5aca7926fd8` | saga states, jobs, timers |
+| 8. One order, end to end | `43f80e893b1981e6a138d44640ca02f6` | anything on the reserve → CONFIRMED path |
+| 9. Races and failure timelines | `43f80e893b19812a9cf7d46c6a990d62` | a new race, failure mode or recovery path |
+| 10. Decision log | `43f80e893b19817f9a6be1bb3ca8b447` | every new row in `docs/DECISIONS.md` |
+| 11. Gaps, optimizations, 10x | `43f80e893b19810e9bfadd7a2c72e276` | `docs/OPTIMIZATIONS.md` changes; an item gets built |
+| 12. Self-test | `43f80e893b1981828ae8f6f04bf0a1ac` | a new concept worth a question (add a toggle Q + answer) |
+| 13. Requirements → decisions map | `43f80e893b1981a5bb99fe09053bf069` | a requirement gets new decisions, new proof, or a new status |
+
+Rules:
+1. **When:** after the PR merges (the guide describes `main`, i.e. what is live), in the same session. Put "Notion study guide updated: <pages>" in the session-log line of STATUS.md.
+2. **Small edits, not rewrites:** fetch the page first, change only the affected sections (`update_content` / `insert_content`), keep the existing structure. A new feature with no home gets a new numbered page under the hub, added to the hub's reading order and to the table above (in a PR).
+3. **Requirements map (page 13) is always checked:** for each change, name the functional (F1-F12) and non-functional (N1-N11) requirements it serves, add the decision numbers and the proof (test name or measurement), and update the status (planned → built → live). A new requirement gets a new card.
+4. **Style (Dhanvin's request, 2026-12-24):**
+   - define every new term before using it: one plain line + an everyday picture, and add it to page 0;
+   - short sentences, one idea each, everyday words;
+   - concrete setups and numbered timelines for anything concurrent (T1, T2, ...);
+   - each requirement card in the same shape: **the need → how we meet it (decision #s) → how we know it works → status**;
+   - honest status: never mark something built before it is merged and live.
+5. **Cloud sessions without Notion access:** add a "Notion updates pending" list to STATUS.md (page + what to change); the next PC session applies it and clears the list.
+6. Notion pages stay private drafts; never share or publish them without Dhanvin's request.
 
 ## 2. Git workflow: branch → PR → verify → merge
 

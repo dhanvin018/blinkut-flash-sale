@@ -91,6 +91,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-24 (pc): added the plain-words glossary (page 0) and the requirements → decisions map (page 13) to the Notion study guide; CLAUDE.md §1d: every session keeps the guide in sync with merged changes (DECISIONS #88).
 - 2026-12-24 (pc, ~2am): drawbacks review of Day 3 (4 correctness gaps, design smells, process mistakes incl. Claude stretching the merge permission, DECISIONS #85). Dhanvin: write them down, build fixes 1 and 2 → PR #19.
 - 2026-12-23 (pc, late night): Dhanvin short on time: "continue building today's goals, permission to merge pending PRs". Merged PR #16; built the saga + both consumers + saga tests (items 6, 7, 9) in build mode. DECISIONS #69-#80, O7.
 - 2026-12-23 (pc, night): saga concept + drill 1.5/4, retest 3.5/4. Merged PR #15 on approval, deploy green, live smoke test (see Done). Built the outbox relay in build mode; DECISIONS #61-#68, O5-O6.
