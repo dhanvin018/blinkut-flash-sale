@@ -111,6 +111,27 @@ public class OrderRepository {
                 .list();
     }
 
+    /**
+     * PAYMENT_PENDING orders the provider may never have heard of (every create attempt failed), created
+     * between {@code minAge} and {@code maxAge} ago. Older ones are the timeout job's: past the payment
+     * window, creating a payment would only give the customer something to pay for an order we expire.
+     */
+    public List<Order> pendingWithoutPayment(Duration minAge, Duration maxAge, int limit) {
+        return jdbc.sql("SELECT " + COLUMNS + """
+                 FROM orders
+                 WHERE status = 'PAYMENT_PENDING' AND payment_id IS NULL
+                   AND created_at < now() - make_interval(secs => :min)
+                   AND created_at > now() - make_interval(secs => :max)
+                 ORDER BY created_at
+                 LIMIT :limit
+                """)
+                .param("min", minAge.toMillis() / 1000.0)
+                .param("max", maxAge.toMillis() / 1000.0)
+                .param("limit", limit)
+                .query(OrderRepository::map)
+                .list();
+    }
+
     /** Moves an undecided order to the back of its job's queue (see {@link #staleInStatus}). */
     public void touch(UUID id) {
         jdbc.sql("UPDATE orders SET updated_at = now() WHERE id = :id").param("id", id).update();

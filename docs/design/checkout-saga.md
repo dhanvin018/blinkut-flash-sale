@@ -58,12 +58,15 @@ Failure paths:
   `reconcile:<payment>:<outcome>`, so the same dedupe applies to webhook and poll.
 - **No lock over HTTP**: jobs call the provider outside any transaction, then apply the decision in a short
   transaction through the guarded transition. A webhook racing the job is decided by whoever commits first.
+- **Every non-final state has a timer** (2026-12-24, DECISIONS #81-#82): PAYMENT_PENDING (payment
+  create retry, then timeout + reconciliation), PAID (`OrderPaid` re-sent after 1 min without a reply;
+  inventory answers idempotently), REFUNDING (refund retried until REFUNDED).
 - **Pivot = inventory's confirm.** Before it, compensate (release, refund); after it (CONFIRMED), nothing
   is undone. A refund is retried until the provider says REFUNDED; the order is never CANCELLED before that.
 
 ## 4. Job queue fairness
 
-Both jobs pick "status X, least recently touched first, limit 50" (`staleInStatus`, index
+The jobs pick "status X, least recently touched first, limit 50" (`staleInStatus`, index
 `orders_saga_queue`). An order a job can't decide (provider down, payment unknown) gets `updated_at`
 bumped, so it moves to the back: a few stuck orders can never starve the batch. The cost: an undecided
 order is retried after one timeout (2 min) or `refund-retry` (10 s), not every tick.
@@ -80,6 +83,8 @@ yet (ADR 0004 stretch, O7).
 - **payment-mock keeps payments in memory.** A deploy restarts it, so reconciling an older order gets 404.
   With a payment id on file that means "money unknown": the order stays PAYMENT_PENDING with an error
   log (DECISIONS #52); its hold still expires on its own TTL. A real provider doesn't forget (O7).
+- **Payment create retry stops at the first failure** per tick (provider down: one timeout per tick,
+  not one per order). An order the provider always rejects blocks newer ones until it ages out (O10).
 - **One checkout instance**: jobs have no leader election. Two at once stay correct (guards, idempotent
   provider calls), just wasteful.
 - **CONFIRMED lags PAID by two broker hops and two relay polls** (~0.3 s idle). `GET /api/orders/:id`

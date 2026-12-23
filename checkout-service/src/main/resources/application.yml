@@ -73,6 +73,7 @@ checkout:
     interval: ${SAGA_INTERVAL:PT5S}
     payment-timeout: ${PAYMENT_TIMEOUT:PT2M}   # ADR 0003 D4: > webhook delay + full retry window (8 + 31 s)
     refund-retry: ${REFUND_RETRY:PT10S}
+    paid-timeout: ${PAID_TIMEOUT:PT1M}         # PAID with no inventory reply this long → resend OrderPaid
     batch-size: ${SAGA_BATCH:50}
 
 outbox:

@@ -114,22 +114,20 @@ public class CheckoutService {
     }
 
     /**
-     * Asks the provider for the payment. A failure here is not an error for the client: the order is
-     * stored and PAYMENT_PENDING; the saga's timeout job reconciles it (ADR 0003 step 4).
+     * One attempt to create the payment, for the fast path. A failure is not an error for the client:
+     * the order is stored and PAYMENT_PENDING, and the saga's payment-create job retries in the
+     * background (DECISIONS #82). One attempt, not a retry loop, so a provider outage costs the request
+     * at most one timeout instead of three plus sleeps.
      */
     private void ensurePayment(Order order) {
         if (order.paymentId() != null || order.status() != OrderStatus.PAYMENT_PENDING) {
             return;
         }
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            try {
-                PaymentClient.Payment p = payments.create(order.id(), order.amount());
-                orders.setPaymentId(order.id(), p.paymentId());
-                return;
-            } catch (UpstreamUnavailableException e) {
-                log.warn("payment create failed order={} attempt={} reason={}", order.id(), attempt, e.getMessage());
-                sleep(100L * attempt);
-            }
+        try {
+            PaymentClient.Payment p = payments.create(order.id(), order.amount());
+            orders.setPaymentId(order.id(), p.paymentId());
+        } catch (UpstreamUnavailableException e) {
+            log.warn("payment create failed order={} reason={}; the saga job retries", order.id(), e.getMessage());
         }
     }
 
@@ -163,14 +161,6 @@ public class CheckoutService {
             return HexFormat.of().formatHex(d);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
-        }
-    }
-
-    private static void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         }
     }
 }

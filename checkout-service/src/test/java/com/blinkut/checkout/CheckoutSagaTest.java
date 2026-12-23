@@ -256,7 +256,54 @@ class CheckoutSagaTest {
         }
     }
 
+    @Test
+    @DisplayName("PAID with no inventory reply past the timeout → OrderPaid sent again (new event id), once per timeout; the reply then confirms")
+    void stalePaidIsResent() {
+        UUID stale = order("PAID", "pay-x", Duration.ofMinutes(2));
+        UUID fresh = order("PAID", "pay-y", Duration.ZERO);
+
+        jobs.resendStalePaid();
+        jobs.resendStalePaid(); // the first resend touched the order: not due again yet
+
+        assertThat(outbox(stale)).containsExactly("OrderPaid");
+        assertThat(jdbc.sql("SELECT payload->>'payment_id' FROM outbox WHERE msg_key = :k")
+                .param("k", stale.toString()).query(String.class).single()).isEqualTo("pay-x");
+        assertThat(outbox(fresh)).as("still inside its window").isEmpty();
+        assertThat(status(stale)).isEqualTo("PAID");
+
+        inventoryReply(UUID.randomUUID(), stale, "ReservationConfirmed", null);
+        await().atMost(Duration.ofSeconds(20)).until(() -> status(stale).equals("CONFIRMED"));
+        jobs.resendStalePaid();
+        assertThat(outbox(stale)).containsExactly("OrderPaid", "OrderConfirmed");
+    }
+
+    @Test
+    @DisplayName("provider down at checkout → the job retries creating the payment while the order is in its window; not for new or overdue orders")
+    void paymentCreateIsRetriedInTheBackground() {
+        UUID retry = order("PAYMENT_PENDING", null, Duration.ofSeconds(30));
+        UUID overdue = order("PAYMENT_PENDING", null, Duration.ofMinutes(3));
+        UUID fresh = order("PAYMENT_PENDING", null, Duration.ZERO);
+
+        UP.paymentsDown = true;
+        jobs.createMissingPayments();
+        assertThat(hasPaymentId(retry)).as("provider still down").isFalse();
+
+        UP.paymentsDown = false;
+        jobs.createMissingPayments();
+
+        assertThat(hasPaymentId(retry)).isTrue();
+        assertThat(UP.paymentCreates).anyMatch(b -> b.contains(retry.toString()));
+        assertThat(UP.paymentCreates).as("overdue: the timeout job's; fresh: the request's own attempt")
+                .noneMatch(b -> b.contains(overdue.toString()) || b.contains(fresh.toString()));
+        assertThat(status(retry)).isEqualTo("PAYMENT_PENDING");
+    }
+
     // --- helpers -------------------------------------------------------------------------
+
+    private boolean hasPaymentId(UUID order) {
+        return jdbc.sql("SELECT payment_id IS NOT NULL FROM orders WHERE id = :o")
+                .param("o", order).query(Boolean.class).single();
+    }
 
     private UUID order(String status, String paymentId, Duration age) {
         UUID id = UUID.randomUUID();

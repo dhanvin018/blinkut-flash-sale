@@ -34,6 +34,8 @@ public class SagaJobs {
     private static final Logger log = LoggerFactory.getLogger(SagaJobs.class);
     /** A webhook stored this long ago and still unprocessed was left behind (crash, or the pre-saga placeholder). */
     private static final Duration INBOX_GRACE = Duration.ofSeconds(10);
+    /** Leave a new order to the request's own create attempt first (create is idempotent anyway). */
+    private static final Duration CREATE_GRACE = Duration.ofSeconds(5);
 
     private final OrderSaga saga;
     private final OrderRepository orders;
@@ -42,12 +44,14 @@ public class SagaJobs {
     private final TransactionTemplate tx;
     private final Duration paymentTimeout;
     private final Duration refundRetry;
+    private final Duration paidTimeout;
     private final int batch;
 
     public SagaJobs(OrderSaga saga, OrderRepository orders, PaymentClient payments, JdbcClient jdbc,
             PlatformTransactionManager txManager,
             @Value("${checkout.saga.payment-timeout:PT2M}") Duration paymentTimeout,
             @Value("${checkout.saga.refund-retry:PT10S}") Duration refundRetry,
+            @Value("${checkout.saga.paid-timeout:PT1M}") Duration paidTimeout,
             @Value("${checkout.saga.batch-size:50}") int batch) {
         this.saga = saga;
         this.orders = orders;
@@ -56,13 +60,16 @@ public class SagaJobs {
         this.tx = new TransactionTemplate(txManager);
         this.paymentTimeout = paymentTimeout;
         this.refundRetry = refundRetry;
+        this.paidTimeout = paidTimeout;
         this.batch = batch;
     }
 
     @Scheduled(fixedDelayString = "${checkout.saga.interval:PT5S}")
     void tick() {
-        // One method, so the three never run at once on the scheduler, and one failure can't stop the others.
-        for (Runnable job : List.<Runnable>of(this::drainInbox, this::expireOverdue, this::refundPending)) {
+        // One method, so the jobs never run at once on the scheduler, and one failure can't stop the others.
+        // createMissingPayments before expireOverdue: a payment created late restarts the order's window.
+        for (Runnable job : List.<Runnable>of(this::drainInbox, this::createMissingPayments, this::expireOverdue,
+                this::resendStalePaid, this::refundPending)) {
             try {
                 job.run();
             } catch (RuntimeException e) {
@@ -104,6 +111,46 @@ public class SagaJobs {
             }
         }
         return applied;
+    }
+
+    /**
+     * Retries creating the payment for orders whose request-time attempt failed (provider down at
+     * checkout). Without this, a short provider outage silently expires every order taken during it.
+     * Create is idempotent on the order id (DECISIONS #50), so retrying every tick can't charge twice.
+     * A failure leaves the row untouched, so the order still expires on time if the provider stays down.
+     * {@code setPaymentId} bumps {@code updated_at}: the customer gets a full payment window from the
+     * moment a payment exists.
+     */
+    public int createMissingPayments() {
+        int created = 0;
+        for (Order o : orders.pendingWithoutPayment(CREATE_GRACE, paymentTimeout, batch)) {
+            try {
+                PaymentClient.Payment p = payments.create(o.id(), o.amount());
+                if (orders.setPaymentId(o.id(), p.paymentId())) {
+                    created++;
+                    log.info("payment created on retry order={} payment={}", o.id(), p.paymentId());
+                }
+            } catch (UpstreamUnavailableException e) {
+                log.warn("payment create retry failed order={} reason={}", o.id(), e.getMessage());
+                break; // provider down: don't spend this tick timing out on every order in the batch
+            }
+        }
+        return created;
+    }
+
+    /**
+     * Every non-final saga state needs a timer. PAID waits on inventory's reply to OrderPaid; if either
+     * message is lost, nothing else would ever move the order. Re-send OrderPaid (idempotent on
+     * inventory's side) once per {@code paidTimeout} until a reply arrives.
+     */
+    public int resendStalePaid() {
+        int resent = 0;
+        for (Order o : orders.staleInStatus(OrderStatus.PAID, paidTimeout, batch)) {
+            if (Boolean.TRUE.equals(tx.execute(s -> saga.resendPaid(o.id())))) {
+                resent++;
+            }
+        }
+        return resent;
     }
 
     /**

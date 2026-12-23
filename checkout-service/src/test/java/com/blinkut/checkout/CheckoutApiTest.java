@@ -29,7 +29,8 @@ import org.springframework.web.client.RestClient;
 
 /** POST /api/checkout + GET /api/orders/:id over HTTP, real Postgres, fake inventory and provider. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"checkout.webhook.secret=test-only-secret", "checkout.unit-price=100"})
+        properties = {"checkout.webhook.secret=test-only-secret", "checkout.unit-price=100",
+                "checkout.saga.jobs.enabled=false"}) // API only: the payment-create retry job would add creates
 @Import(TestcontainersConfiguration.class)
 class CheckoutApiTest {
 
