@@ -33,6 +33,12 @@ public interface ReservationService {
     boolean release(UUID reservationId, ReleaseReason reason);
 
     /**
+     * The user's live (HELD, not expired) reservation for this item, if any. A plain read: no lock, no
+     * stock row. Used by the sold-out short-circuit so a retry still gets its hold back (ADR 0005 §3).
+     */
+    java.util.Optional<UUID> liveHold(String userId, String storeId, String productId);
+
+    /**
      * Moves a reservation HELD → CONFIRMED (the payment succeeded), only if it is still HELD
      * <em>and</em> not past {@code expires_at} (lazy expiry, DECISIONS #37). Stock is not touched: the
      * units left {@code available} at reserve time. Safe to call any number of times, from any number

@@ -35,7 +35,8 @@ import org.springframework.web.client.RestClient;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"eval.hooks.enabled=true",
-                "auth.jwt.secret=test-secret-test-secret-test-secret-42"})
+                "auth.jwt.secret=test-secret-test-secret-test-secret-42",
+                "spring.http.clients.read-timeout=1s"})
 class GatewayAuthTest {
 
     record Forwarded(String method, String path, String userId, String body, String signature, String idemKey) {}
@@ -183,6 +184,42 @@ class GatewayAuthTest {
     }
 
     @Test
+    void oneUserFloodingReserveGets429WithRetryAfterOthersDoNot() {
+        String flooder = tokens.issue("flooder");
+        int ok = 0;
+        int limited = 0;
+        String retryAfter = null;
+        // 30 requests: a slow runner refills 5 tokens/s, so it would need > 4 s to never hit the limit.
+        for (int i = 0; i < 30; i++) {
+            var r = http.post().uri("/api/cart/reserve").headers(h -> h.setBearerAuth(flooder))
+                    .contentType(MediaType.APPLICATION_JSON).body("{}")
+                    .exchange((q, res) -> new Object[] {res.getStatusCode().value(),
+                            res.getHeaders().getFirst("Retry-After")});
+            if ((int) r[0] == 429) {
+                limited++;
+                retryAfter = (String) r[1];
+            } else {
+                ok++;
+            }
+        }
+        assertThat(ok).as("at least the burst of 10, plus whatever refilled meanwhile").isBetween(10, 29);
+        assertThat(limited).isPositive();
+        assertThat(Integer.parseInt(retryAfter)).isGreaterThanOrEqualTo(1);
+        assertThat(forwarded).hasSize(ok);
+        assertThat(reserve(tokens.issue("someone-else"), null).status()).isEqualTo(201);
+    }
+
+    @Test
+    void hungUpstreamFailsFastInsteadOfHanging() {
+        long start = System.nanoTime();
+        int status = http.get().uri("/api/orders/slow").headers(h -> h.setBearerAuth(tokens.issue("alice")))
+                .exchange((q, r) -> r.getStatusCode().value());
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertThat(status).isGreaterThanOrEqualTo(500);
+        assertThat(ms).as("read timeout 1 s, upstream takes 3 s").isLessThan(2500);
+    }
+
+    @Test
     void unknownRoutesAreDenied() {
         int status = http.get().uri("/actuator/env").exchange((req, res) -> res.getStatusCode().value());
         assertThat(status).isIn(401, 403);
@@ -232,7 +269,15 @@ class GatewayAuthTest {
     private static HttpServer startFakeInventory() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+            server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
             server.createContext("/", exchange -> {
+                if (exchange.getRequestURI().getPath().equals("/api/orders/slow")) {
+                    try {
+                        Thread.sleep(3000); // a hung upstream
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 var h = exchange.getRequestHeaders();
                 forwarded.add(new Forwarded(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
