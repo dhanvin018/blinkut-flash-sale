@@ -172,3 +172,9 @@ Superseded rows stay; add a new row that says what replaced them.
 |---|---|---|---|---|---|---|
 | 39 | 12-22 | Drill questions use a concrete setup (rows, numbered T1/T2 timeline, isolation level) and a fixed answer shape (what blocks, what each call returns, final state), graded on mechanism / consequence / fix | Vague questions gave vague answers that couldn't be graded | Open questions ("what if two requests arrive at once?") | D | Notion Day 2 page §11 |
 | 40 | 12-22 | Each non-trivial component gets a design doc in `docs/design/` (problem, idea, choices with reasons, races as timelines, failure modes, tests, interview questions) | ADRs hold the decision; the design doc explains the mechanism for the walkthrough | Only code comments | D | `docs/design/reservation-expiry.md` |
+
+## Docs (Day 4, task 17)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 106 | One hand-written OpenAPI 3.1 file for the public API, checked by `openapi-spec-validator`; not generated from code (springdoc). | The contract is fixed by the brief and small (6 endpoints); hand-written keeps the status codes and their meaning (e.g. 404 for not-yours, 429 + Retry-After) exact and readable, with no new runtime dependency on 6 services. | springdoc-openapi (generated, but needs annotations everywhere to get the error codes right, and adds a dependency and an endpoint to every service). | C | `docs/api/openapi.yaml` |
