@@ -1,5 +1,15 @@
 # Load tests (M6)
 
+Three scripts, all with correctness thresholds (k6 exits non-zero on any oversell, double order or 5xx):
+
+| Script | Workload | Proves |
+|---|---|---|
+| `reserve-hammer.js` | closed: USERS users, one reserve each, all at once | exactly STOCK winners; a winner's retry gets the same hold |
+| `flash-sale-flow.js` | closed: reserve → checkout (+ same key again, + a different key) → poll order until final | one order per hold; CONFIRMED ≤ STOCK; **catalog available = STOCK − CONFIRMED** after the events settle |
+| `reserve-spike.js` | open: RATE new users per second for DURATION | spike protection: no oversell, no 5xx, 429 + Retry-After when shedding |
+
+All three retry a 429 after `Retry-After` with jitter, like a real app. Results land in `load/results/` (gitignored).
+
 ## `reserve-hammer.js`: one hot item, a crowd at once
 
 USERS users (one k6 VU each) reserve the same product at the same store; STOCK units exist. The run
@@ -40,3 +50,32 @@ Caddy (TLS), gateway, inventory, two Postgres, Redpanda and Redis. By Little's l
 flight / ~1.8 s ≈ 280 reserves/s at the server, so each stock-row transaction holds the lock for ~3.5 ms.
 Fixes planned for Fri (ADR 0005): reject sold-out requests before the database (sold-out flag/cache), and
 shed load with 429 + Retry-After instead of queueing.
+
+## Day 4, 2026-12-24: what was really slow (live + local, after M5 and M7)
+
+**Full flow, live, 300 users / 100 units:** 100 holds, 100 orders (each checkout retried with the same key
+→ same order; a different key → same order), **84 CONFIRMED, 16 FAILED** (mock fails ~20%), 0 stuck,
+0 oversell, 0 double orders, 0 5xx, **catalog after = 16 = 100 − 84** (read model consistent).
+reserve p95 1.9 s, checkout p95 2.6 s, reserve → final p50 6.8 s (the mock settles in 1-8 s).
+
+**Hammer, live, 1000 users / 100 units:** never oversold (100 winners every run), but p50 4.4-9 s and,
+in one run, 364 × 502 + 18 × 500. Not shed: 0 × 429, the waiting room never saw the crowd.
+
+**Measure, don't guess.** The 12-22 hypothesis was the hot stock row. Server metrics (Prometheus, M7) on the
+local stack under the same 1000-user crowd said otherwise:
+
+| Hop | Before | After fix |
+|---|---|---|
+| inventory `/api/cart/reserve`, server time p50 / p95 | 0.19 s / 0.74 s | 0.005 s / 0.27 s |
+| gateway → inventory call (mean) | 1.4-2.1 s, 191 × `HTTP connect timed out` | pooled, 0 errors |
+| gateway container hits of its memory limit | 861 in one run (512 MiB, heap 75%) | 0 (1 GiB, heap 60%) |
+| client: errors / RPS / p50 / p95 | 38-221 × 500 / 125 / 4.8 s / 7.0 s | **0 / 195 / 2.9 s / 3.4 s** |
+
+Cause: the gateway's default JDK HTTP client opened a **new connection per request** to inventory during the
+spike; opens queued, the 1 s connect timeout (M5) turned slow opens into 500s, and the buffers for ~2000
+open sockets pushed the gateway into its container memory limit. Fix (DECISIONS #105, O22): a pooled,
+kept-alive client (Apache HttpClient 5, 200 connections per service, wait ≤ 2 s for one, no automatic
+retries), gateway 1 GiB, Tomcat accept backlog 2048, Caddy 128 MiB.
+
+The remaining ~2.6 s locally is before the request reaches the gateway's code (Docker Desktop's port proxy
+on Windows; the VM doesn't have one). Live numbers after deploy: see below.

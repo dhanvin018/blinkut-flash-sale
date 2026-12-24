@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 
 /**
@@ -38,8 +39,26 @@ public class InventoryClient {
                 .requestInterceptor(com.blinkut.checkout.observability.Correlation.propagate()).build();
     }
 
-    /** @return the reservation, or empty if inventory has no such id */
+    /**
+     * @return the reservation, or empty if inventory has no such id
+     *
+     * <p>One retry on a connection-level failure (DECISIONS #104). A GET is safe to repeat. Added after
+     * the 12-24 local flow test: 1 of 20 checkouts got 503 "inventory unreachable" right after an
+     * inventory restart (stale pooled connections; the JDK repeats a GET once by itself, so more than
+     * one can fail). Not reproduced since; the log line now carries the cause.
+     */
     public Optional<Reservation> reservation(UUID id) {
+        try {
+            return lookup(id);
+        } catch (UpstreamUnavailableException first) {
+            if (!(first.getCause() instanceof ResourceAccessException)) {
+                throw first; // inventory answered with an error status: retrying won't help
+            }
+            return lookup(id);
+        }
+    }
+
+    private Optional<Reservation> lookup(UUID id) {
         try {
             return http.get().uri("/internal/reservations/{id}", id)
                     .exchange((req, res) -> {

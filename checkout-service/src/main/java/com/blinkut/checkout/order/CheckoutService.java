@@ -70,7 +70,8 @@ public class CheckoutService {
                     yield createOrder(userId, idempotencyKey, reservationId);
                 } catch (UpstreamUnavailableException e) {
                     keys.abandon(userId, idempotencyKey); // transient: let the retry do the work
-                    log.warn("checkout deferred reservation={} reason={}", reservationId, e.getMessage());
+                    log.warn("checkout deferred reservation={} reason={} cause={}", reservationId, e.getMessage(),
+                    e.getCause() == null ? "-" : e.getCause().toString());
                     yield error(503, "dependency_unavailable");
                 } catch (RuntimeException e) {
                     keys.abandon(userId, idempotencyKey);

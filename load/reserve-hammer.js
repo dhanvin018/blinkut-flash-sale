@@ -7,10 +7,11 @@
 // Correctness is enforced by thresholds, so k6 exits non-zero on any oversell or undersell:
 //   reserved_new == STOCK            201s (new holds), never more, never fewer
 //   reserved_retry_mismatch == 0     a winner's retry must return 200 with the SAME reservation id
-//   unexpected_status == 0           anything other than 201/200/409 (5xx, 401, 429 ...)
+//   unexpected_status == 0           anything other than 201/200/409/429 (5xx, 401 ...)
+// 429 (waiting room full, ADR 0005) is retried after Retry-After, like a real app would, up to MAX_RETRIES.
 // Needs EVAL_HOOKS_ENABLED=true on the target (POST /api/eval/setup).
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 import { Counter } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL || 'https://13-234-57-88.sslip.io';
@@ -29,6 +30,9 @@ const reservedNew = new Counter('reserved_new');
 const reservedRetryOk = new Counter('reserved_retry_ok');
 const reservedRetryMismatch = new Counter('reserved_retry_mismatch');
 const soldOut = new Counter('sold_out');
+const shed = new Counter('shed_429');
+const gaveUp = new Counter('gave_up_after_429');
+const MAX_RETRIES = parseInt(__ENV.MAX_RETRIES || '8', 10);
 const unexpected = new Counter('unexpected_status');
 
 export const options = {
@@ -42,9 +46,12 @@ export const options = {
         },
     },
     thresholds: {
-        reserved_new: [`count<=${EXPECTED_WINNERS}`, `count>=${EXPECTED_WINNERS}`],
+        // Never more than STOCK (oversell). Fewer only if clients gave up after MAX_RETRIES 429s.
+        reserved_new: [`count<=${EXPECTED_WINNERS}`],
         reserved_retry_mismatch: ['count==0'],
         unexpected_status: ['count==0'],
+        // sub-metrics so the summary can say WHICH status (0 = network error/timeout at the client)
+        ...Object.fromEntries(['0', '401', '500', '502', '503', '504'].map((c) => [`unexpected_status{status:${c}}`, ['count>=0']])),
         'http_req_duration{name:reserve}': [`p(95)<${P95_MS}`],
     },
     summaryTrendStats: ['min', 'med', 'avg', 'p(90)', 'p(95)', 'p(99)', 'max'],
@@ -75,9 +82,25 @@ function reserve(store, token) {
     );
 }
 
+/** Reserve, honouring 429 + Retry-After (backpressure) up to MAX_RETRIES times. */
+function reserveWithBackoff(store, token) {
+    let res = reserve(store, token);
+    for (let i = 0; i < MAX_RETRIES && res.status === 429; i++) {
+        shed.add(1);
+        const wait = parseInt(res.headers['Retry-After'] || '1', 10);
+        sleep(wait * (0.5 + Math.random())); // jitter, so retries don't arrive together
+        res = reserve(store, token);
+    }
+    if (res.status === 429) {
+        shed.add(1);
+        gaveUp.add(1);
+    }
+    return res;
+}
+
 export default function (data) {
     const token = data.tokens[__VU - 1];
-    const res = reserve(data.store, token);
+    const res = reserveWithBackoff(data.store, token);
 
     if (res.status === 201) {
         reservedNew.add(1);
@@ -89,11 +112,13 @@ export default function (data) {
         check(retry, { 'retry returns the same hold': () => same });
     } else if (res.status === 409) {
         soldOut.add(1);
+    } else if (res.status === 429) {
+        // gave up: counted above; an undersell from the client's patience, not an error
     } else {
-        unexpected.add(1);
+        unexpected.add(1, { status: String(res.status) });
         console.warn(`unexpected ${res.status}: ${String(res.body).slice(0, 200)}`);
     }
-    check(res, { 'reserve is 201 or 409': (r) => r.status === 201 || r.status === 409 });
+    check(res, { 'reserve is 201, 409 or 429': (r) => [201, 409, 429].includes(r.status) });
 }
 
 function count(data, metric) {
@@ -121,15 +146,25 @@ export function handleSummary(data) {
         oversell: Math.max(0, won - STOCK),
         undersell: Math.max(0, EXPECTED_WINNERS - won),
         sold_out: count(data, 'sold_out'),
+        shed_429: count(data, 'shed_429'),
+        gave_up_after_429: count(data, 'gave_up_after_429'),
         retry_same_hold: count(data, 'reserved_retry_ok'),
         retry_mismatch: count(data, 'reserved_retry_mismatch'),
         unexpected_status: count(data, 'unexpected_status'),
+        unexpected_by_status: Object.fromEntries(Object.keys(data.metrics)
+            .filter((k) => k.startsWith('unexpected_status{status:'))
+            .map((k) => [k.slice('unexpected_status{status:'.length, -1), data.metrics[k].values.count])),
         error_rate: reserveCalls ? +(errors / reserveCalls).toFixed(4) : 0,
         rps: reqs ? Math.round(reqs.values.rate) : 0,
         reserve_ms: d ? {
             p50: Math.round(d.values.med), p95: Math.round(d.values['p(95)']),
             p99: Math.round(d.values['p(99)']), max: Math.round(d.values.max),
         } : null,
+        // Where the time goes (all requests): TLS handshake and connection setup are per new client;
+        // "waiting" is time to first byte, i.e. queueing + work on the server side of the TLS proxy.
+        phases_ms: Object.fromEntries(['http_req_blocked', 'http_req_connecting', 'http_req_tls_handshaking', 'http_req_waiting']
+            .filter((m) => data.metrics[m])
+            .map((m) => [m.replace('http_req_', ''), { p50: Math.round(data.metrics[m].values.med), p95: Math.round(data.metrics[m].values['p(95)']) }])),
         correctness: correct ? 'PASS' : 'FAIL',
         latency: ok('http_req_duration{name:reserve}') ? 'PASS' : `FAIL (p95 budget ${P95_MS} ms)`,
     };
