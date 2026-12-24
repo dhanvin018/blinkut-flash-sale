@@ -61,7 +61,7 @@ Read this first in a cloud session.
 **Sat 12-26: M6 + M7**
 13. ~~C: correlation IDs, RED metrics, dashboard~~ done (`feat/m7-observability`, DECISIONS #100, #101, #103).
 14. ~~C: AI ops MCP server~~ done (`ops-mcp/`, #102); tested on a local chaos run (inventory stopped during 40 checkouts → top hypothesis: inventory unavailable).
-15. ~~C: k6 on the deployment incl. the checkout flow~~ done (`feat/m6-load-tests`, `load/README.md` Day 4): full flow live 300/100 → 84 CONFIRMED, catalog consistent, 0 oversell, 0 5xx. Spike found the real bottleneck (gateway connections, not the hot row): fixed (#105, O22); live after-numbers pending deploy.
+15. ~~C: k6 on the deployment incl. the checkout flow~~ done (`feat/m6-load-tests`, `load/README.md` Day 4): full flow live 300/100 → 84 CONFIRMED, catalog consistent, 0 oversell, 0 5xx. Spike found the real bottleneck (gateway connections, not the hot row): fixed (#105, O22), **verified live**: 1000 users p95 2.2 s (was 6.3-11 s), 0 errors; open-model spike 150/s p95 352 ms.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
 
 **Sun 12-27: M1 docs + submission**
@@ -132,3 +132,4 @@ _(cloud sessions add notes here; the PC session moves them into the growth log. 
 
 - 2026-12-23 (pc): retest passed: duplicate confirm at 10:05:01 is acknowledged without change (`AlreadyConfirmed`), `available` unchanged. Note the trap it avoided: the hold is past `expires_at` by then, but expiry only matters for HELD rows; a CONFIRMED hold is final.
 - 2026-12-24 (pc, early morning): merged PR #23 (M5) and #24 (M7, observability + ops MCP), deploys green; VM memory after M7: 2.1 GB used of 7.8 GB. M6 load tests: full flow PASS live; 1000-user spike → 502/500s traced with Prometheus to the gateway's per-request connections (inventory itself 0.19 s p50); pooled client + memory fix (#104, #105, O22).
+- 2026-12-24 (pc, ~06:30): PR #25 merged (CI green, deploy green: gateway 1 GiB, Caddy 128 MiB live). Live after-numbers recorded; O23 (checkout p95 3.5 s), O24 (cold start after deploy) opened; O11-O13 statuses corrected to built. Notion: decisions database (#1-#105) and optimizations database (O1-O22) created under the hub (pages 14, 15).
