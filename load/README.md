@@ -78,4 +78,21 @@ kept-alive client (Apache HttpClient 5, 200 connections per service, wait ≤ 2 
 retries), gateway 1 GiB, Tomcat accept backlog 2048, Caddy 128 MiB.
 
 The remaining ~2.6 s locally is before the request reaches the gateway's code (Docker Desktop's port proxy
-on Windows; the VM doesn't have one). Live numbers after deploy: see below.
+on Windows; the VM doesn't have one).
+
+### Live, after the fix (PR #25 deployed, 2026-12-24 ~06:20 IST; client: Dhanvin's PC)
+
+| Run | Winners / oversell | Errors | RPS | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|
+| hammer 1000 / 100, **first run after deploy** (cold JVMs) | 100 / 0 | 4 × 500 | 75 | 4936 ms | 5400 ms | 5469 ms |
+| hammer 1000 / 100, warm | 100 / 0 | **0** | 189 | **1689 ms** | **2156 ms** | 2239 ms |
+| hammer 500 / 50, warm | 50 / 0 | 0 | 187 | 529 ms | 963 ms | 1106 ms |
+| spike: 150 new users/s for 15 s, 300 units (open model) | 300 / 0 | 0 | 141 | 83 ms | 352 ms | 430 ms |
+| full flow 300 / 100 | 100 holds → 80 CONFIRMED, 20 FAILED; catalog 20 = 100 − 80 | 0 | 40 | reserve 1176 ms, checkout 2595 ms | reserve 1421 ms, checkout 3542 ms | |
+
+Before → after at 1000 users (warm): p50 4.4-9 s → 1.7 s, p95 6.3-11 s → 2.2 s, 5xx up to 382 → 0.
+At 500 users: p95 2.7 s → 0.96 s (baseline 12-22: 3.8 s).
+
+Still visible: the TLS handshake for 1000 new clients (p50 1.0-1.4 s, p95 3.0 s, O2) is now most of what
+is left; the first crowd after a deploy hits cold JVMs (O24); checkout is the slowest step in the flow
+(p95 3.5 s, O23). The spike at 150/s never needed shedding (0 × 429): the system kept up.
