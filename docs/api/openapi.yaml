@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: Blinkut Flash Sale API
+  version: "1.0"
+  summary: Public API behind the gateway (the brief's test-hook contract, docs/brief.md).
+  description: |
+    Every call goes through Caddy (HTTPS) and the gateway. The gateway checks the JWT (HS256, issued by
+    `POST /api/eval/setup`), removes any client-sent `X-User-Id`, sets it from the token's `sub`, and
+    forwards (ADR 0001). Services never see an unauthenticated user id.
+
+    Every response carries `X-Correlation-Id` (send your own, `[A-Za-z0-9._:-]{1,64}`, to follow one
+    request through all services' logs; DECISIONS #100).
+
+    Event contracts (what flows on the broker) are JSON Schemas in `docs/events/`.
+servers:
+  - url: https://13-234-57-88.sslip.io
+    description: Live deployment (one EC2 VM, ap-south-1)
+  - url: http://localhost:8080
+    description: Local (docker compose --profile apps)
+tags:
+  - name: eval
+  - name: inventory
+  - name: checkout
+  - name: catalog
+  - name: payments
+security:
+  - bearer: []
+paths:
+  /api/eval/setup:
+    post:
+      tags: [eval]
+      summary: Seed one item's stock and create test users with tokens
+      description: |
+        Only when `EVAL_HOOKS_ENABLED=true`. Re-seeding an item sets its stock and cancels its open holds
+        without giving their stock back (DECISIONS #26).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_id, product_id, stock, users]
+              properties:
+                store_id: { $ref: "#/components/schemas/Id64" }
+                product_id: { $ref: "#/components/schemas/Id64" }
+                stock: { type: integer, minimum: 0, maximum: 1000000 }
+                users: { type: integer, minimum: 1, maximum: 10000 }
+            example: { store_id: s1, product_id: p1, stock: 50, users: 500 }
+      responses:
+        "200":
+          description: Seeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  store_id: { type: string }
+                  product_id: { type: string }
+                  stock: { type: integer }
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        token: { type: string, description: "JWT for `Authorization: Bearer`" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { description: Eval hooks disabled }
+  /api/cart/reserve:
+    post:
+      tags: [inventory]
+      summary: Hold units of one item for 5 minutes
+      description: |
+        Zero oversell: the only way to take a unit is one guarded `UPDATE ... WHERE available >= qty`
+        (ADR 0002). A user has at most one live hold per item: asking again returns the same hold (200).
+        Spike protection in front (ADR 0005): per-user rate limit at the gateway (5/s, burst 10), an
+        in-memory sold-out hint, and a bounded waiting room per item. Retry a 429 after `Retry-After`.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_id, product_id, qty]
+              properties:
+                store_id: { $ref: "#/components/schemas/Id64" }
+                product_id: { $ref: "#/components/schemas/Id64" }
+                qty: { type: integer, minimum: 1, maximum: 10 }
+            example: { store_id: s1, product_id: p1, qty: 1 }
+      responses:
+        "201":
+          description: New hold
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "200":
+          description: You already hold this item (same reservation id)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Sold out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: sold_out }
+        "429": { $ref: "#/components/responses/Busy" }
+  /api/checkout:
+    post:
+      tags: [checkout]
+      summary: Turn your hold into an order and start the payment
+      description: |
+        Idempotent by `Idempotency-Key` (DECISIONS #55): a retry with the same key and body gets the stored
+        reply byte for byte; the same key with a different body is 422; a retry while the first is still
+        running is 409. One order per reservation, whatever the key. The order starts PAYMENT_PENDING; the
+        payment provider answers later by webhook, and the saga moves the order to CONFIRMED or FAILED.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: "^[\\x21-\\x7E]{1,128}$" }
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reservation_id]
+              properties:
+                reservation_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "200":
+          description: The existing order for this reservation, or the stored reply for a retried key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "Reservation not found, or not yours (same answer, no probing)" }
+        "409": { description: "Same key still in progress, or the reservation is no longer held" }
+        "422": { description: Idempotency-Key reused for a different request }
+        "429": { $ref: "#/components/responses/Busy" }
+        "503": { description: "Inventory unreachable; safe to retry with the same key" }
+  /api/orders/{id}:
+    get:
+      tags: [checkout]
+      summary: Your order and its status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Not found or not yours }
+  /api/stores/{storeId}/products:
+    get:
+      tags: [catalog]
+      summary: Products and stock of one store (read model)
+      description: |
+        Served from the catalog's own copy, updated by stock events (CQRS; DECISIONS #90, #91). Public.
+        Seconds behind inventory at most; `available` is a display hint, reserve is the authority.
+      security: []
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id64" }
+      responses:
+        "200":
+          description: Products
+          headers:
+            Cache-Control: { schema: { type: string, example: "max-age=1, public" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  store_id: { type: string }
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        product_id: { type: string }
+                        available: { type: integer, minimum: 0 }
+                        in_stock: { type: boolean }
+                        version: { type: integer, description: "Stock version; goes up with every change" }
+                        updated_at: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/payments/webhook:
+    post:
+      tags: [payments]
+      summary: Payment provider's result (signed)
+      description: |
+        No JWT; the signature is the authentication (DECISIONS #46, #53).
+        `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with PAYMENT_WEBHOOK_SECRET>`,
+        checked first, in constant time, with `t` within ±5 minutes. The event is stored once by its id
+        (inbox) and applied in the same transaction; a duplicate is 200 with `duplicate: true`.
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema: { type: string, example: "t=1798070000,v1=5f2b..." }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, orderId]
+              description: camelCase; snake_case aliases (event_id, payment_id, order_id) are also accepted
+              properties:
+                eventId: { type: string, description: "Dedupe key; if missing, sha256 of the raw body is used" }
+                type: { type: string, enum: [payment.succeeded, payment.failed] }
+                paymentId: { type: string }
+                orderId: { type: string, format: uuid }
+                amount: { type: integer, description: Paise }
+      responses:
+        "200":
+          description: Accepted (new or duplicate)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: boolean }
+                  duplicate: { type: boolean }
+        "400": { description: "unrecognised_payload" }
+        "401": { description: "invalid_signature: missing, wrong, or outside the ±5 min window" }
+        "404": { description: unknown_order }
+        "413": { description: "payload_too_large: over 64 KB" }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,64}$" }
+  schemas:
+    Id64:
+      type: string
+      pattern: "^[A-Za-z0-9._:-]{1,64}$"
+    Reservation:
+      type: object
+      properties:
+        reservation_id: { type: string, format: uuid }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [PAYMENT_PENDING, PAID, CONFIRMED, FAILED, EXPIRED, REFUNDING, CANCELLED]
+          description: |
+            PAYMENT_PENDING → PAID → CONFIRMED on success; → FAILED on a failed payment; → EXPIRED after the
+            payment timeout (2 min); a success that arrives after EXPIRED/FAILED → REFUNDING → CANCELLED.
+        reservation_id: { type: string, format: uuid }
+        store_id: { type: string }
+        product_id: { type: string }
+        qty: { type: integer }
+        amount: { type: integer, description: Paise, set by the server }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input
+    Unauthorized:
+      description: Missing or invalid token
+    Busy:
+      description: Shedding load (rate limit or waiting room full). Wait Retry-After seconds, then retry.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, enum: [busy, rate_limited], description: "busy = waiting room (inventory); rate_limited = per-user limit (gateway)" }
+              reason: { type: string, enum: [line_full, wait_timeout, interrupted], description: "Waiting room only" }
+              retry_after_seconds: { type: integer }

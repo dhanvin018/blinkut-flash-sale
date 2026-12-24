@@ -65,7 +65,7 @@ Read this first in a cloud session.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
 
 **Sun 12-27: M1 docs + submission**
-17. C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.
+17. ~~C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.~~ Done 12-24: `docs/api/openapi.yaml`, `docs/events/`, `README.md`, `docs/architecture.md`, `docs/runbook.md`.
 18. D: walkthrough prep (consistency model, hardest race, broker choice, what breaks first at 10x); drill retest (row-lock waits, confirm).
 19. Submit before 23:59.
 
@@ -133,3 +133,4 @@ _(cloud sessions add notes here; the PC session moves them into the growth log. 
 - 2026-12-23 (pc): retest passed: duplicate confirm at 10:05:01 is acknowledged without change (`AlreadyConfirmed`), `available` unchanged. Note the trap it avoided: the hold is past `expires_at` by then, but expiry only matters for HELD rows; a CONFIRMED hold is final.
 - 2026-12-24 (pc, early morning): merged PR #23 (M5) and #24 (M7, observability + ops MCP), deploys green; VM memory after M7: 2.1 GB used of 7.8 GB. M6 load tests: full flow PASS live; 1000-user spike → 502/500s traced with Prometheus to the gateway's per-request connections (inventory itself 0.19 s p50); pooled client + memory fix (#104, #105, O22).
 - 2026-12-24 (pc, ~06:30): PR #25 merged (CI green, deploy green: gateway 1 GiB, Caddy 128 MiB live). Live after-numbers recorded; O23 (checkout p95 3.5 s), O24 (cold start after deploy) opened; O11-O13 statuses corrected to built. Notion: decisions database (#1-#105) and optimizations database (O1-O22) created under the hub (pages 14, 15).
+- 2026-12-24 (pc, ~07:00): task 17 docs: `docs/api/openapi.yaml` (6 public endpoints, validated with openapi-spec-validator), README that runs in 5 minutes, `docs/architecture.md` (service map, golden-path sequence, order state machine, consistency model), `docs/runbook.md`. Notion study guide updated: hub (built table, pages 14-15 in reading order, 10x answer), 0 (21 new terms), 10 and 11 (pointers to the databases, load-test finding), 13 (F2, F7-F12, N5-N10 → built/live with proofs); O23-O24 rows added to the optimizations database.
