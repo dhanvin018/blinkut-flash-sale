@@ -65,7 +65,10 @@ class GatewayAuthTest {
 
     @BeforeEach
     void setUp() {
-        http = RestClient.create("http://localhost:" + port);
+        // The JDK client, not RestClient.create()'s pick: with httpclient5 on the classpath that would be
+        // Apache's default client, which silently retries 429s after Retry-After (the test must see them).
+        http = RestClient.builder().baseUrl("http://localhost:" + port)
+                .requestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory()).build();
         forwarded.clear();
     }
 
@@ -210,6 +213,21 @@ class GatewayAuthTest {
     }
 
     @Test
+    void upstream429ReachesTheClientWithoutAHiddenRetry() {
+        // DECISIONS #105: the pooled client must not re-send a shed request (Apache's default would,
+        // after Retry-After), or shedding doubles the load it is meant to remove.
+        long start = System.nanoTime();
+        var r = http.post().uri("/api/cart/reserve").headers(h -> h.setBearerAuth(tokens.issue("shed-me")))
+                .contentType(MediaType.APPLICATION_JSON).body("{\"shed\":true}")
+                .exchange((q, res) -> new Object[] {res.getStatusCode().value(), res.getHeaders().getFirst("Retry-After")});
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertThat(r[0]).isEqualTo(429);
+        assertThat(r[1]).isEqualTo("1");
+        assertThat(forwarded.stream().filter(f -> f.body().contains("shed")).count()).as("sent upstream once").isEqualTo(1);
+        assertThat(ms).as("no wait for Retry-After inside the gateway").isLessThan(900);
+    }
+
+    @Test
     void hungUpstreamFailsFastInsteadOfHanging() {
         long start = System.nanoTime();
         int status = http.get().uri("/api/orders/slow").headers(h -> h.setBearerAuth(tokens.issue("alice")))
@@ -282,6 +300,12 @@ class GatewayAuthTest {
                 var h = exchange.getRequestHeaders();
                 forwarded.add(new Forwarded(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                         h.getFirst("X-User-Id"), body, h.getFirst("X-Signature"), h.getFirst("Idempotency-Key")));
+                if (body.contains("\"shed\"")) { // inventory's waiting room is full
+                    exchange.getResponseHeaders().set("Retry-After", "1");
+                    exchange.sendResponseHeaders(429, -1);
+                    exchange.close();
+                    return;
+                }
                 boolean seed = exchange.getRequestURI().getPath().equals("/internal/eval/seed");
                 byte[] out = seed ? new byte[0]
                         : "{\"reservation_id\":\"00000000-0000-0000-0000-000000000001\"}".getBytes(StandardCharsets.UTF_8);

@@ -50,6 +50,8 @@ export const options = {
         reserved_new: [`count<=${EXPECTED_WINNERS}`],
         reserved_retry_mismatch: ['count==0'],
         unexpected_status: ['count==0'],
+        // sub-metrics so the summary can say WHICH status (0 = network error/timeout at the client)
+        ...Object.fromEntries(['0', '401', '500', '502', '503', '504'].map((c) => [`unexpected_status{status:${c}}`, ['count>=0']])),
         'http_req_duration{name:reserve}': [`p(95)<${P95_MS}`],
     },
     summaryTrendStats: ['min', 'med', 'avg', 'p(90)', 'p(95)', 'p(99)', 'max'],
@@ -113,7 +115,7 @@ export default function (data) {
     } else if (res.status === 429) {
         // gave up: counted above; an undersell from the client's patience, not an error
     } else {
-        unexpected.add(1);
+        unexpected.add(1, { status: String(res.status) });
         console.warn(`unexpected ${res.status}: ${String(res.body).slice(0, 200)}`);
     }
     check(res, { 'reserve is 201, 409 or 429': (r) => [201, 409, 429].includes(r.status) });
@@ -149,12 +151,20 @@ export function handleSummary(data) {
         retry_same_hold: count(data, 'reserved_retry_ok'),
         retry_mismatch: count(data, 'reserved_retry_mismatch'),
         unexpected_status: count(data, 'unexpected_status'),
+        unexpected_by_status: Object.fromEntries(Object.keys(data.metrics)
+            .filter((k) => k.startsWith('unexpected_status{status:'))
+            .map((k) => [k.slice('unexpected_status{status:'.length, -1), data.metrics[k].values.count])),
         error_rate: reserveCalls ? +(errors / reserveCalls).toFixed(4) : 0,
         rps: reqs ? Math.round(reqs.values.rate) : 0,
         reserve_ms: d ? {
             p50: Math.round(d.values.med), p95: Math.round(d.values['p(95)']),
             p99: Math.round(d.values['p(99)']), max: Math.round(d.values.max),
         } : null,
+        // Where the time goes (all requests): TLS handshake and connection setup are per new client;
+        // "waiting" is time to first byte, i.e. queueing + work on the server side of the TLS proxy.
+        phases_ms: Object.fromEntries(['http_req_blocked', 'http_req_connecting', 'http_req_tls_handshaking', 'http_req_waiting']
+            .filter((m) => data.metrics[m])
+            .map((m) => [m.replace('http_req_', ''), { p50: Math.round(data.metrics[m].values.med), p95: Math.round(data.metrics[m].values['p(95)']) }])),
         correctness: correct ? 'PASS' : 'FAIL',
         latency: ok('http_req_duration{name:reserve}') ? 'PASS' : `FAIL (p95 budget ${P95_MS} ms)`,
     };

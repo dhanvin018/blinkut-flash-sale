@@ -61,7 +61,7 @@ Read this first in a cloud session.
 **Sat 12-26: M6 + M7**
 13. ~~C: correlation IDs, RED metrics, dashboard~~ done (`feat/m7-observability`, DECISIONS #100, #101, #103).
 14. ~~C: AI ops MCP server~~ done (`ops-mcp/`, #102); tested on a local chaos run (inventory stopped during 40 checkouts → top hypothesis: inventory unavailable).
-15. C: k6 rerun on the deployment incl. the checkout flow: RPS, p95, error rate, oversell 0.
+15. ~~C: k6 on the deployment incl. the checkout flow~~ done (`feat/m6-load-tests`, `load/README.md` Day 4): full flow live 300/100 → 84 CONFIRMED, catalog consistent, 0 oversell, 0 5xx. Spike found the real bottleneck (gateway connections, not the hot row): fixed (#105, O22); live after-numbers pending deploy.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
 
 **Sun 12-27: M1 docs + submission**
@@ -131,3 +131,4 @@ _(cloud sessions add notes here; the PC session moves them into the growth log. 
 - 2026-12-23 (pc): confirm drill 1.5/4. Q1 put payment status in inventory's WHERE (it lives in checkout's table, ADR 0001) and left out `expires_at > now()`. Q2 'returns nothing': right that nothing changes, but the saga needs to know *why* 0 rows (duplicate → fine, expired/released → refund) → result type. Q3 right (stock untouched). Q4 answered the happy path (CONFIRMED, 0, 200) for a webhook 3 s after expiry: correct is Rejected EXPIRED, available back to 1 after the sweep, order → REFUNDING. Pattern: **assumed the state instead of reading what the guard checks** (cousin of the row-lock weak spot).
 
 - 2026-12-23 (pc): retest passed: duplicate confirm at 10:05:01 is acknowledged without change (`AlreadyConfirmed`), `available` unchanged. Note the trap it avoided: the hold is past `expires_at` by then, but expiry only matters for HELD rows; a CONFIRMED hold is final.
+- 2026-12-24 (pc, early morning): merged PR #23 (M5) and #24 (M7, observability + ops MCP), deploys green; VM memory after M7: 2.1 GB used of 7.8 GB. M6 load tests: full flow PASS live; 1000-user spike → 502/500s traced with Prometheus to the gateway's per-request connections (inventory itself 0.19 s p50); pooled client + memory fix (#104, #105, O22).

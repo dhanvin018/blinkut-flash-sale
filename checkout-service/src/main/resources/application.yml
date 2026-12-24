@@ -34,6 +34,11 @@ spring:
 
 server:
   port: ${PORT:8083}
+  tomcat:
+    # TCP accept backlog (default 100). A flash-sale crowd opens hundreds of connections at once; past the
+    # backlog the kernel drops SYNs and clients resend after 1 s, 2 s, 4 s (the ~7 s p50 seen on 12-24).
+    # DECISIONS #105, O22. The kernel caps it at net.core.somaxconn (4096 in a container on Linux 5.4+).
+    accept-count: ${TOMCAT_ACCEPT_COUNT:2048}
   shutdown: graceful
 
 management:

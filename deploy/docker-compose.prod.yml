@@ -14,7 +14,8 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [gateway]
-    mem_limit: 64m
+    # Each open TLS connection costs memory; a 1000-client crowd is ~1000 at once (O22).
+    mem_limit: 128m
 
   gateway:
     ports: !reset []

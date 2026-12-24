@@ -97,7 +97,11 @@ services:
     <<: *app
     build: { context: ., args: { MODULE: gateway } }
     image: ghcr.io/dhanvin018/blinkut-gateway:${TAG:-local}
-    environment: { <<: *app-env, INVENTORY_URL: "http://inventory-service:8082", CHECKOUT_URL: "http://checkout-service:8083", CATALOG_URL: "http://catalog-service:8081" }
+    environment: { <<: *app-env, INVENTORY_URL: "http://inventory-service:8082", CHECKOUT_URL: "http://checkout-service:8083", CATALOG_URL: "http://catalog-service:8081",
+                   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60" }
+    # Every request in a spike is a connection in and one out, with buffers outside the heap (O22,
+    # DECISIONS #105): 512m with a 75% heap hit the container limit 861 times in one 1000-user run.
+    mem_limit: 1g
     ports: ["8080:8080"]
 
   catalog-service:
