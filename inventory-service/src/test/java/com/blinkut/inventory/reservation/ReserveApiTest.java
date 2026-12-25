@@ -98,6 +98,15 @@ class ReserveApiTest {
         assertThat(reserve("dave", body(store, "p1", 1)).status()).isEqualTo(201);
     }
 
+    @Test
+    void askingForTooManyDoesNotBlockSomeoneWhoWantsOne() {
+        seed(store, "p1", 3);
+        assertThat(reserve("bulk", body(store, "p1", 5)).status()).isEqualTo(409);
+
+        assertThat(reserve("alice", body(store, "p1", 1)).status()).as("3 units are still there (O25)").isEqualTo(201);
+        assertThat(available(store, "p1")).isEqualTo(2);
+    }
+
     private Resp reserve(String userId, String json) {
         return http.post().uri("/api/cart/reserve")
                 .headers(h -> { if (userId != null) h.set("X-User-Id", userId); })

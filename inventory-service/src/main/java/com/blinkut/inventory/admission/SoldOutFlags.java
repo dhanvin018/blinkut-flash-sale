@@ -12,14 +12,24 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * (O1 fix 1, ADR 0005 §3). The hot row's lock queue was full of requests that could only ever get 409.
  *
  * <p>Safety: the flag can only cause a 409 that is briefly too early (an undersell for a moment),
- * never an oversell: every real reserve still goes through the guarded UPDATE. It is set when a
+ * never an oversell: every real reserve still goes through the guarded UPDATE.
+ *
+ * <p>The hint is per quantity (O25): failing to get 5 units says nothing about getting 1. It keeps the
+ * smallest quantity that failed and refuses only requests for that many or more. It is set when a
  * reserve finds no stock, cleared after any transaction that gives stock back commits (release, seed),
  * and expires after {@code maxAge} as a backstop (e.g. stock returned by another instance).
  */
 @Component
 public class SoldOutFlags {
 
-    private final ConcurrentHashMap<String, Long> soldOutUntil = new ConcurrentHashMap<>();
+    /** The smallest quantity known to be unavailable, until when we believe it. */
+    private record Hint(int minQty, long until) {
+        boolean live() {
+            return System.nanoTime() - until < 0;
+        }
+    }
+
+    private final ConcurrentHashMap<String, Hint> hints = new ConcurrentHashMap<>();
     /** Bumped every time stock comes back; see {@link #markSoldOut}. */
     private final ConcurrentHashMap<String, Long> epochs = new ConcurrentHashMap<>();
     private final long maxAgeNanos;
@@ -32,16 +42,16 @@ public class SoldOutFlags {
         return store + ":" + product;
     }
 
-    public boolean isSoldOut(String store, String product) {
-        Long until = soldOutUntil.get(key(store, product));
-        if (until == null) {
+    public boolean isSoldOut(String store, String product, int qty) {
+        Hint hint = hints.get(key(store, product));
+        if (hint == null) {
             return false;
         }
-        if (System.nanoTime() - until >= 0) {
-            soldOutUntil.remove(key(store, product), until);
+        if (!hint.live()) {
+            hints.remove(key(store, product), hint);
             return false;
         }
-        return true;
+        return qty >= hint.minQty();
     }
 
     /** Read before trying the database; pass it to {@link #markSoldOut}. */
@@ -50,17 +60,18 @@ public class SoldOutFlags {
     }
 
     /**
-     * Sets the flag, unless stock came back since {@code epochSeen} was read. Without this check:
+     * Records that {@code qty} units were not available, unless stock came back since {@code epochSeen} was read. Without this check:
      * T1 reserve finds 0 → T2 release commits and clears → T1 sets the flag → 409s for a unit that is
      * there, until the flag expires. With it, T1 sees the epoch moved and doesn't set it.
      */
-    public void markSoldOut(String store, String product, long epochSeen) {
+    public void markSoldOut(String store, String product, int qty, long epochSeen) {
         String k = key(store, product);
-        long until = System.nanoTime() + maxAgeNanos;
+        Hint failed = new Hint(qty, System.nanoTime() + maxAgeNanos);
         // compute() runs atomically per key: the epoch check and the put can't interleave with a clear.
         epochs.compute(k, (key, epoch) -> {
             if ((epoch == null ? 0L : epoch) == epochSeen) {
-                soldOutUntil.put(key, until);
+                // Keep a live hint for a smaller quantity: it already covers this one.
+                hints.merge(key, failed, (old, now) -> old.live() && old.minQty() < now.minQty() ? old : now);
             }
             return epoch;
         });
@@ -68,7 +79,7 @@ public class SoldOutFlags {
 
     private void clear(String k) {
         epochs.compute(k, (key, epoch) -> {
-            soldOutUntil.remove(key);
+            hints.remove(key);
             return (epoch == null ? 0L : epoch) + 1;
         });
     }
