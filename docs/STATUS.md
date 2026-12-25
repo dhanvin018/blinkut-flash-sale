@@ -9,6 +9,7 @@ Read this first in a cloud session.
 - **Notion:** study guide in sync with `main` = PR #27 (hub, pages 0, 10-13; databases 14 with #1-#106 and 15 with O1-O24).
 
 ## Done
+- 2026-12-25: **Sold-out hint per quantity (O25) and deploy warm-up (O24)** (PR #31, DECISIONS #113-#114). 2 new tests, both fail on the old behaviour. First 500-user run after a deploy: p95 2.8 s → 1.26 s. Code by Claude (build mode).
 - 2026-12-25: **Nearest store with stock (bonus)** (`feat/nearest-store`, ADR 0006, DECISIONS #107-#112): `POST /api/cart/reserve-nearest`, `POST /api/eval/stores`, Flyway V3 (store_location, one nearest hold per user and product). 7 inventory tests + 2 gateway tests; mutation check: without the unique index the retry race test fails. Code by Claude (build mode).
 - 2026-12-24: **Saga hardening** (`fix/saga-paid-timer-payment-retry`, PR #19, from the Day 3 drawbacks review): PAID gets a timer (re-send `OrderPaid` after 1 min without a reply, guarded); payment create tried once in the request and retried in the background within the payment window (a short provider outage no longer expires every order). V4 index covers PAID. 2 new saga tests, each seen failing with its job disabled; checkout module 45/45. DECISIONS #81-#87, O8-O15. Code by Claude (build mode, Dhanvin's request).
 - 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission. **PR #17 merged, deploy green; live end-to-end check:** 8 users reserve → checkout → GET polled: 6 CONFIRMED, 2 FAILED (payment-mock's 20% failure rate), all decided within 7.5 s of the last checkout.
@@ -37,7 +38,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- `docs/nearest-store-live` (live results). Last merged: #29 (nearest store).
+- `docs/nearest-store-live` (live results). Last merged: #31 (warm-up, sold-out hint).
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -67,7 +68,7 @@ Read this first in a cloud session.
 **Added 12-25 from a re-read of the brief** (bonus +30 and G1/G2 were never in this backlog)
 - C: bonus, nearest store with stock: done, merged (#29) and verified live (`load/README.md`).
 - C: G2 dead-letter topic + replay tool, then G1 chaos script (kill a consumer mid-flow, show recovery).
-- C: O24 warm-up after deploy (raised: it took about 2000 users to warm up on 12-25, and graders may be the first crowd); O25 sold-out hint ignores quantity (small fix); O23 if time allows.
+- ~~C: O24 warm-up after deploy; O25 sold-out hint ignores quantity~~ done (PR #31). C: O23 (checkout p95) if time allows.
 
 **Sun 12-27: M1 docs + submission**
 17. ~~C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.~~ Done 12-24: `docs/api/openapi.yaml`, `docs/events/`, `README.md`, `docs/architecture.md`, `docs/runbook.md`.
@@ -96,6 +97,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-25 (pc, late afternoon): merged PR #31 on Dhanvin's instruction, deploy green, measured the warm-up live. AWS CLI login fixed (the PC clock was 2 min slow); aws-mcp reconnected.
 - 2026-12-25 (pc, afternoon): merged PR #29 on Dhanvin's approval, deploy green, live check passed. Load test: correct in every run, no latency regression once warm. Notion study guide updated: hub, 0, 2, 9, 12, 13, decisions (#107-#112) and optimizations (O25, O26) databases.
 - 2026-12-25 (pc): status check found the brief's bonus and G1/G2 missing from the backlog. Built the nearest-store bonus in build mode. Fixed a test leak in `GatewayAuthTest` (a hung-upstream request was recorded 3 s late, in the next test). Opened O25, O26. AWS CLI session expired: Dhanvin signs in again.
 - 2026-12-24 (pc, ~07:25): PR #27 merged (CI green). Notion also updated: page 12 (W4 rewritten with the measured 10x answer; Q21-Q27 on catalog versions, gates that only say no, backpressure, no hidden retries, open vs closed load, correlation-id tracing, cold start), decision #106 row. **Paused here by Dhanvin.**

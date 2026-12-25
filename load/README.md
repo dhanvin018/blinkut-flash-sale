@@ -115,3 +115,14 @@ had gone through before latency settled. Control: 500 users on the catalog, p50 
 
 Nearest store, live: 30 users on 3 stores x 2 units → 6 holds (2 per store), 24 × 409, a retry returned the same hold; one order
 CONFIRMED, and one FAILED payment put its unit back on sale.
+
+### Live, with the deploy warm-up (PR #31, 2026-12-25 ~15:41 IST; client: Dhanvin's PC)
+
+`deploy/warmup.py` ran for 57 s at the end of the deploy (its own p95 1723 → 905 ms over 8 rounds). k6 started right after.
+
+| hammer 500 / 50 after a deploy | Without warm-up (PR #29) | With warm-up (PR #31) |
+|---|---|---|
+| 1st run p50 / p95 | 2676 / 2837 ms | **1134 / 1257 ms** |
+| 2nd run p50 / p95 | 1726 / 2291 ms | **278 / 573 ms** |
+
+0 oversell, 0 errors in all runs. One deploy on each side, so read it as a clear direction, not an exact factor.
