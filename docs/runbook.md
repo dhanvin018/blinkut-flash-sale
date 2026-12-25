@@ -89,6 +89,9 @@ Limit: topics keep 7 days (DECISIONS #67, O17).
 
 ## 8. Load test and chaos
 
+Every deploy ends with a warm-up (`deploy/warmup.py`, stores `warmup-*`, about 30-60 s; look for `warm-up round` in the
+deploy job's output). To run it by hand on the VM: `python3 deploy/warmup.py "$SITE" 60` in `/opt/blinkut`.
+
 ```bash
 k6 run -e BASE_URL=https://13-234-57-88.sslip.io load/reserve-hammer.js        # 500 users, 50 units
 k6 run -e BASE_URL=https://13-234-57-88.sslip.io load/flash-sale-flow.js       # reserve → checkout → final
