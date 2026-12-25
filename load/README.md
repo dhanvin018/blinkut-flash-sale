@@ -96,3 +96,33 @@ At 500 users: p95 2.7 s → 0.96 s (baseline 12-22: 3.8 s).
 Still visible: the TLS handshake for 1000 new clients (p50 1.0-1.4 s, p95 3.0 s, O2) is now most of what
 is left; the first crowd after a deploy hits cold JVMs (O24); checkout is the slowest step in the flow
 (p95 3.5 s, O23). The spike at 150/s never needed shedding (0 × 429): the system kept up.
+
+### Live, after the nearest-store PR (#29, 2026-12-25 ~15:15 IST; client: Dhanvin's PC)
+
+PR #29 changed the claim statement shared with the graded reserve, so we checked for a regression. Runs in order, starting
+minutes after the deploy. Every run: 0 oversell, 0 errors, 0 × 429.
+
+| # | Run | p50 | p95 |
+|---|---|---|---|
+| 1 | hammer 500 / 50 (first crowd after the deploy) | 2676 ms | 2837 ms |
+| 2 | hammer 500 / 50 | 1726 ms | 2291 ms |
+| 3 | hammer 1000 / 100 | 2255 ms | 2729 ms |
+| 4 | hammer 500 / 50 | 258 ms | **664 ms** |
+| 5 | hammer 500 / 50 | 175 ms | **766 ms** |
+
+No regression: warm p95 is below the 963 ms of 12-24. **The cold start lasts longer than one crowd** (O24): about 2000 users
+had gone through before latency settled. Control: 500 users on the catalog, p50 278 ms, p95 396 ms.
+
+Nearest store, live: 30 users on 3 stores x 2 units → 6 holds (2 per store), 24 × 409, a retry returned the same hold; one order
+CONFIRMED, and one FAILED payment put its unit back on sale.
+
+### Live, with the deploy warm-up (PR #31, 2026-12-25 ~15:41 IST; client: Dhanvin's PC)
+
+`deploy/warmup.py` ran for 57 s at the end of the deploy (its own p95 1723 → 905 ms over 8 rounds). k6 started right after.
+
+| hammer 500 / 50 after a deploy | Without warm-up (PR #29) | With warm-up (PR #31) |
+|---|---|---|
+| 1st run p50 / p95 | 2676 / 2837 ms | **1134 / 1257 ms** |
+| 2nd run p50 / p95 | 1726 / 2291 ms | **278 / 573 ms** |
+
+0 oversell, 0 errors in all runs. One deploy on each side, so read it as a clear direction, not an exact factor.
