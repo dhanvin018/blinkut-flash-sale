@@ -15,6 +15,12 @@ aws ssm get-parameter --name /blinkut/ghcr-token --with-decryption --query Param
 
 COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps --profile obs"
 $COMPOSE pull --quiet
+
+# Databases first, then any role or schema a service added since the volume was created (idempotent).
+# A failure here stops the deploy before any service is replaced.
+$COMPOSE up -d --no-build --wait --wait-timeout 90 postgres postgres-inventory
+$COMPOSE exec -T postgres sh -s < infra/postgres/init-main.sh
+
 $COMPOSE up -d --no-build --remove-orphans
 
 SITE=$(grep '^SITE_ADDRESS=' .env | cut -d= -f2)

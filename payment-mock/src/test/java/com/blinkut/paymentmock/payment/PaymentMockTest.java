@@ -2,6 +2,7 @@ package com.blinkut.paymentmock.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.blinkut.paymentmock.TestcontainersConfiguration;
 import com.blinkut.paymentmock.webhook.WebhookSigner;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -26,6 +28,7 @@ import org.springframework.web.client.RestClient;
  * class with the rates (here: always succeed, never duplicate); {@link PaymentMockFailureTest} covers
  * failures and duplicates. The secret is a test-only value, not the deployment's.
  */
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "payment-mock.webhook-secret=" + PaymentMockTest.SECRET,
         "payment-mock.delay-min=PT0.1S", "payment-mock.delay-max=PT0.15S", // > 0: create must answer PENDING
