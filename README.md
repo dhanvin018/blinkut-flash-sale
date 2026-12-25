@@ -5,7 +5,7 @@ Zero-oversell inventory for a festival flash sale: thousands of people try to bu
 
 **Live:** https://13-234-57-88.sslip.io (health: `/actuator/health`) · **API:** [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ·
 **Events:** [`docs/events/`](docs/events/) · **Architecture:** [`docs/architecture.md`](docs/architecture.md) ·
-**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (105 rows) + [`docs/adr/`](docs/adr/)
+**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (112 rows) + [`docs/adr/`](docs/adr/)
 
 ## What it does
 
@@ -24,6 +24,8 @@ flowchart LR
 1. **Reserve** (`POST /api/cart/reserve`): inventory takes a unit with one guarded
    `UPDATE stock SET available = available - :qty WHERE available >= :qty`. That statement is the only
    way to take stock, so two buyers can never get the last unit (ADR 0002). The hold lives 5 minutes.
+   **Bonus:** `POST /api/cart/reserve-nearest` holds a unit at the nearest store within 10 km that has
+   stock (ADR 0006).
 2. **Spike protection** in front (ADR 0005): per-user token bucket at the gateway, an in-memory sold-out
    hint, and a bounded waiting room per item that answers **429 + Retry-After** instead of queueing forever.
 3. **Checkout** (`POST /api/checkout` + `Idempotency-Key`): one order per hold, retries replayed byte for byte,

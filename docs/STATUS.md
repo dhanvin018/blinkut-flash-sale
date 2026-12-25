@@ -9,6 +9,7 @@ Read this first in a cloud session.
 - **Notion:** study guide in sync with `main` = PR #27 (hub, pages 0, 10-13; databases 14 with #1-#106 and 15 with O1-O24).
 
 ## Done
+- 2026-12-25: **Nearest store with stock (bonus)** (`feat/nearest-store`, ADR 0006, DECISIONS #107-#112): `POST /api/cart/reserve-nearest`, `POST /api/eval/stores`, Flyway V3 (store_location, one nearest hold per user and product). 7 inventory tests + 2 gateway tests; mutation check: without the unique index the retry race test fails. Code by Claude (build mode).
 - 2026-12-24: **Saga hardening** (`fix/saga-paid-timer-payment-retry`, PR #19, from the Day 3 drawbacks review): PAID gets a timer (re-send `OrderPaid` after 1 min without a reply, guarded); payment create tried once in the request and retried in the background within the payment window (a short provider outage no longer expires every order). V4 index covers PAID. 2 new saga tests, each seen failing with its job disabled; checkout module 45/45. DECISIONS #81-#87, O8-O15. Code by Claude (build mode, Dhanvin's request).
 - 2026-12-23: **Checkout saga** (`feat/checkout-saga`, items 6, 7, 9): `OrderSaga` (guarded transitions, outbox per transition), webhook applies at once (PAYMENT_PENDING → PAID/FAILED; late success → REFUNDING), inventory consumer (`OrderPaid` → confirm → `ReservationConfirmed`/`ConfirmRejected`; `OrderFailed`/`OrderExpired` → release), checkout consumer (→ CONFIRMED or REFUNDING), jobs every 5 s: inbox drain, payment timeout with reconciliation (cancel before expire), refunds until REFUNDED. 11 saga tests + 5 consumer tests, incl. 20 webhooks racing 4 timeout jobs; 3 mutation checks. Design `docs/design/checkout-saga.md`, DECISIONS #69-#80, O7. Code by Claude (build mode). PR #16 (relay) merged first on Dhanvin's standing permission. **PR #17 merged, deploy green; live end-to-end check:** 8 users reserve → checkout → GET polled: 6 CONFIRMED, 2 FAILED (payment-mock's 20% failure rate), all decided within 7.5 s of the last checkout.
 - 2026-12-23: **Outbox relay** (`feat/outbox-relay`, backlog item 5 → option (a), item 8 relay part): one relay per service (inventory, checkout), advisory-lock leader, batch of 100 in id order, all acks before marking published, rollback + retry on failure, own 100 ms scheduler, fail-fast producer, topics declared (6 partitions, 7 days), `outbox.published` counter + `outbox.oldest.unpublished.age` gauge. 7 new tests; mutation check: without the lock, 4 relays publish 1000 messages for 250 events. Design doc `docs/design/outbox-relay.md`. Code by Claude.
@@ -36,7 +37,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- none. Last merged: #27 (task 17 docs).
+- `feat/nearest-store` (bonus, waiting for Dhanvin's review). Last merged: #28.
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -62,6 +63,11 @@ Read this first in a cloud session.
 14. ~~C: AI ops MCP server~~ done (`ops-mcp/`, #102); tested on a local chaos run (inventory stopped during 40 checkouts → top hypothesis: inventory unavailable).
 15. ~~C: k6 on the deployment incl. the checkout flow~~ done (`feat/m6-load-tests`, `load/README.md` Day 4): full flow live 300/100 → 84 CONFIRMED, catalog consistent, 0 oversell, 0 5xx. Spike found the real bottleneck (gateway connections, not the hot row): fixed (#105, O22), **verified live**: 1000 users p95 2.2 s (was 6.3-11 s), 0 errors; open-model spike 150/s p95 352 ms.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
+
+**Added 12-25 from a re-read of the brief** (bonus +30 and G1/G2 were never in this backlog)
+- C: bonus, nearest store with stock: built on `feat/nearest-store`; after merge, check it live and update Notion (hub, 0, 2, 9, 10, 12, 13, decisions and optimizations databases).
+- C: G2 dead-letter topic + replay tool, then G1 chaos script (kill a consumer mid-flow, show recovery).
+- C: O24 warm-up after deploy; O25 sold-out hint ignores quantity (small fix); O23 if time allows.
 
 **Sun 12-27: M1 docs + submission**
 17. ~~C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.~~ Done 12-24: `docs/api/openapi.yaml`, `docs/events/`, `README.md`, `docs/architecture.md`, `docs/runbook.md`.
@@ -90,6 +96,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-25 (pc): status check found the brief's bonus and G1/G2 missing from the backlog. Built the nearest-store bonus in build mode. Fixed a test leak in `GatewayAuthTest` (a hung-upstream request was recorded 3 s late, in the next test). Opened O25, O26. AWS CLI session expired: Dhanvin signs in again.
 - 2026-12-24 (pc, ~07:25): PR #27 merged (CI green). Notion also updated: page 12 (W4 rewritten with the measured 10x answer; Q21-Q27 on catalog versions, gates that only say no, backpressure, no hidden retries, open vs closed load, correlation-id tracing, cold start), decision #106 row. **Paused here by Dhanvin.**
 - 2026-12-24 (pc, ~07:00): task 17 docs: `docs/api/openapi.yaml` (6 public endpoints, validated with openapi-spec-validator), README that runs in 5 minutes, `docs/architecture.md` (service map, golden-path sequence, order state machine, consistency model), `docs/runbook.md`. Notion study guide updated: hub (built table, pages 14-15 in reading order, 10x answer), 0 (21 new terms), 10 and 11 (pointers to the databases, load-test finding), 13 (F2, F7-F12, N5-N10 → built/live with proofs); O23-O24 rows added to the optimizations database.
 - 2026-12-24 (pc, ~06:30): PR #25 merged (CI green, deploy green: gateway 1 GiB, Caddy 128 MiB live). Live after-numbers recorded; O23 (checkout p95 3.5 s), O24 (cold start after deploy) opened; O11-O13 statuses corrected to built. Notion: decisions database (#1-#105) and optimizations database (O1-O22) created under the hub (pages 14, 15).
@@ -128,6 +135,8 @@ Daily concepts pages (Notion): [Day 1, 2026-12-21](https://app.notion.com/p/43d8
 - 2026-12-22 (pc): sweeper drill in the new concrete format (timeline + fixed answer shape): 1/4. Said checkout's UPDATE 'returns right away since status isn't updated yet' (it blocks on the sweeper's row lock) and '2 rows' (0: EvalPlanQual re-check sees RELEASED, confirm returns false); EXPIRED is a reason, not a status; release restocks. Same root miss as the duplicate-reserve drill (3rd time today): **a write never acts on a locked row; it waits, then re-checks.** Sweeper design: first query condition backwards (`created + ttl > now`), no status guard, unbounded. Good: per-reservation trade-off question, 'max lag ≈ interval', asked for alternatives.
 
 - 2026-12-24 (pc): **measure before fixing.** The 1000-user slowdown was blamed on the hot stock row (O1); server metrics showed inventory at 0.19 s and the gateway at 1.4-2.1 s per call (a new connection per request + memory limit). Fix: a connection pool as a per-service bulkhead (#105). Also learned: HTTP clients can hide retries (HC5 retries 429 after Retry-After, the JDK client re-sends a GET once on a dropped connection), which silently breaks backpressure and changes test counts; open vs closed load models; a cold JVM after a deploy. Process mistake (Claude): branched from a stale local `main`, so PR #27 conflicted and GitHub ran no CI on it until the merge was fixed. Always `git pull` before branching.
+
+- 2026-12-25 (pc): concepts to go through: a uniqueness rule must cover the same scope as the promise (per store vs per product); one long transaction vs several short ones (locks kept after a lost race, deadlock by lock order); HOT updates (why `available` is not indexed); "sold out" vs "busy".
 
 _(cloud sessions add notes here; the PC session moves them into the growth log. Moved up to 2026-12-22.)_
 - 2026-12-22 (cloud): re-seed race: an UPDATE doesn't see or wait for another transaction's uncommitted INSERT; take the lock everyone goes through (stock row) before looking at holds; invariant: available + held = seeded. Dhanvin wasn't sure at first, explained in detail. `setRollbackOnly` on the sold-out path: answered correctly. Concurrent duplicate reserve: said B does nothing, and rolls back if A does. Correct: B's INSERT ... ON CONFLICT waits for A; A commits → B returns the existing hold (200); A rolls back → B's insert goes in and B tries the stock itself. Practise this one again.

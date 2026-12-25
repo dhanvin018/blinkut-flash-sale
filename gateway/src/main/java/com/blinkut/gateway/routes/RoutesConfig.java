@@ -20,6 +20,7 @@ class RoutesConfig {
             UserRateLimiter limiter) {
         return route("inventory-reserve")
                 .POST("/api/cart/reserve", http())
+                .POST("/api/cart/reserve-nearest", http())
                 .filter(limiter.filter("reserve"))
                 .before(uri(inventoryUrl))
                 .before(UserHeaderFilter.userIdFromToken())
