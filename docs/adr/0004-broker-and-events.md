@@ -35,7 +35,7 @@ M4 requires an outbox (no dual writes), idempotent consumers, ordering per produ
 - **Dedupe:** `processed_events(event_id PRIMARY KEY)` inserted in the same transaction as the effect. Already there → skip.
 - **Read model (catalog):** apply a stock event only if `event.version > row.version`. This makes the projection idempotent *and* tolerant of replays, with no dedupe table needed.
 - **Offsets** committed after the DB transaction commits (never before).
-- **Failures:** 3 retries with backoff. **D7:** the dead-letter topic `<topic>.dlq` + replay tool (G2) is a **stretch goal**; until then a poison event is logged with its offset and the consumer keeps retrying it (blocks that partition, which is visible on the lag metric).
+- **Failures (superseded by ADR 0007, 2026-12-25: dead-letter topics + replay tool built):** 3 retries with backoff. **D7:** the dead-letter topic `<topic>.dlq` + replay tool (G2) is a **stretch goal**; until then a poison event is logged with its offset and the consumer keeps retrying it (blocks that partition, which is visible on the lag metric).
 - **Replay (D7, mandatory for M4):** `ops/replay-catalog.sh` stops the catalog consumer, truncates the projection, resets the consumer group to the earliest offset (`rpk group seek catalog-service --to start`), and restarts it; the version rule makes the rebuild safe even if it overlaps live traffic.
 
 ## Alternatives considered
