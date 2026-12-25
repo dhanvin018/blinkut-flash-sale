@@ -214,3 +214,9 @@ Superseded rows stay; add a new row that says what replaced them.
 | 120 | The due time is stored too, and a job settles what is due | A payment created just before a restart still gets its outcome; one mechanism for restarts and blips | A timer per payment, plus a reload at startup | C | `PaymentService.settleDue` |
 | 121 | The pg-main init script is repeatable and runs on every deploy, before any service is replaced | Postgres runs init scripts only on an empty volume, so a new service had no schema on the VM | Creating it by hand; a superuser connection in a service | C | `infra/postgres/init-main.sh`, `deploy/remote-deploy.sh` |
 | 122 | The stuck order is repaired by restoring the provider's record from the success webhook checkout stored, by hand | It is evidence, and the normal refund path then runs | Setting the order to CANCELLED by SQL (claims a refund that never happened); an automatic rule for 404 | C | `deploy/restore-lost-payments.sh` |
+
+## When stock is taken (Day 5)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 123 | Keep the 5-minute hold at the cart (confirms #10) | The brief requires a reserve with 409 when sold out and holds with a TTL; customers don't lose the item at the payment step. Cost: abandoned carts lock units for up to 5 min | First to check out wins (two people charged for one unit, or a hold that only starts later); a 2-min hold extended at checkout | D | ADR 0002 |
