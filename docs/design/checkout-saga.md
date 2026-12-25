@@ -80,9 +80,9 @@ which keeps per-key order. A malformed event (bad JSON, missing field, bad UUID)
 
 ## 6. Known limits
 
-- **payment-mock keeps payments in memory.** A deploy restarts it, so reconciling an older order gets 404.
-  With a payment id on file that means "money unknown": the order stays PAYMENT_PENDING with an error
-  log (DECISIONS #52); its hold still expires on its own TTL. A real provider doesn't forget (O7).
+- **A payment the provider doesn't know** (404) means "money unknown": the order stays PAYMENT_PENDING or
+  REFUNDING with an error log and is retried forever (DECISIONS #52). payment-mock no longer forgets on a
+  deploy (#119), so this needs a person when it happens; there is no "manual review" state yet (O7).
 - **Payment create retry stops at the first failure** per tick (provider down: one timeout per tick,
   not one per order). An order the provider always rejects blocks newer ones until it ages out (O10).
 - **One checkout instance**: jobs have no leader election. Two at once stay correct (guards, idempotent

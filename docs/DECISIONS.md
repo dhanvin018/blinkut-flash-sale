@@ -205,3 +205,12 @@ Superseded rows stay; add a new row that says what replaced them.
 | 116 | One dead-letter topic per consumer, not per source topic (changes ADR 0004 D7's `<topic>.dlq`) | `order.events` has two readers; a shared one can't say who failed | `<topic>.dlq` | C | ADR 0007 §1 |
 | 117 | Replay = same key and event id back to the source topic, started by a person | Every reader is idempotent and guards its state, so repeats and late events are harmless | Automatic replay (a poison event loops forever); an endpoint per service | C | `deploy/dlq.sh` |
 | 118 | The tool's bookmark moves only after the re-send is acknowledged | A crash in between sends twice, never zero times | Commit first (could lose an event) | C | `deploy/dlq.sh` |
+
+## Payments survive a restart (Day 5, O7)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 119 | payment-mock keeps its payments in Postgres (own schema and role in pg-main); replaces #50 | Every deploy forgot them: a refund got "not found" on every retry and could never finish | In memory; Redis (ours keeps nothing on disk); hiding the error log | D (do it), C (design) | `PaymentRepository`, `docs/design/payment-mock.md` |
+| 120 | The due time is stored too, and a job settles what is due | A payment created just before a restart still gets its outcome; one mechanism for restarts and blips | A timer per payment, plus a reload at startup | C | `PaymentService.settleDue` |
+| 121 | The pg-main init script is repeatable and runs on every deploy, before any service is replaced | Postgres runs init scripts only on an empty volume, so a new service had no schema on the VM | Creating it by hand; a superuser connection in a service | C | `infra/postgres/init-main.sh`, `deploy/remote-deploy.sh` |
+| 122 | The stuck order is repaired by restoring the provider's record from the success webhook checkout stored, by hand | It is evidence, and the normal refund path then runs | Setting the order to CANCELLED by SQL (claims a refund that never happened); an automatic rule for 404 | C | `deploy/restore-lost-payments.sh` |
