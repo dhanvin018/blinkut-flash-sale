@@ -23,6 +23,8 @@ for i in $(seq 1 60); do
     echo "HEALTHY after $((i*5))s: https://${SITE}/actuator/health (tag ${TAG})"
     docker image prune -f >/dev/null
     $COMPOSE ps --format '{{.Service}}: {{.Status}}'
+    # Meet the cold JVMs ourselves, before real users do (O24). Best effort: it must never fail a deploy.
+    timeout 90 python3 deploy/warmup.py "$SITE" 60 || echo "warm-up did not finish (ignored)"
     # Capacity check on every deploy (8 GB VM shared by everything; OPTIMIZATIONS O20).
     free -m | awk 'NR<=2'
     docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | sort
