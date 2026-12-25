@@ -6,6 +6,7 @@ import static com.blinkut.paymentmock.payment.PaymentMockTest.order;
 import static com.blinkut.paymentmock.payment.PaymentMockTest.sleep;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.blinkut.paymentmock.TestcontainersConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
@@ -14,15 +15,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 
-/** Every payment fails and every webhook is sent twice; outcomes come after 1 s so a cancel can win. */
+/** Every payment fails and every webhook is sent twice; outcomes come after 3 s so a cancel can win, even on a busy PC. */
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "payment-mock.webhook-secret=test-only-secret",
-        "payment-mock.delay-min=PT1S", "payment-mock.delay-max=PT1S",
+        "payment-mock.delay-min=PT3S", "payment-mock.delay-max=PT3S",
         "payment-mock.failure-rate=1", "payment-mock.duplicate-rate=1",
         "payment-mock.backoff-base=PT0.02S"})
 class PaymentMockFailureTest {
@@ -41,6 +44,7 @@ class PaymentMockFailureTest {
     void setUp() {
         http = RestClient.create("http://localhost:" + port);
         RECEIVER.reset();
+        get("/internal/payments/pay_warmup"); // the first request is slow (cold JVM): spend that before the clock starts
     }
 
     @AfterAll
@@ -70,7 +74,7 @@ class PaymentMockFailureTest {
 
         assertThat(post("/internal/payments/" + paymentId + "/cancel")).isEqualTo(200);
         assertThat(post("/internal/payments/" + paymentId + "/cancel")).as("idempotent").isEqualTo(200);
-        sleep(1_500);
+        sleep(3_500);
         assertThat(RECEIVER.deliveriesFor(order)).isEmpty();
         assertThat(get("/internal/payments/" + paymentId)).contains("\"status\":\"CANCELLED\"");
     }

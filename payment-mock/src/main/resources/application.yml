@@ -4,6 +4,16 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${DB_USER:payment}
+    password: ${DB_PASSWORD:payment}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+      schema: payment
+  flyway:
+    schemas: payment
+    default-schema: payment
 
 server:
   port: ${PORT:8084}

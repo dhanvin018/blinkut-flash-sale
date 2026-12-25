@@ -69,16 +69,16 @@ public class PaymentController {
     /** 200 when CANCELLED (now or before); 409 with the current status when the outcome won the race. */
     @PostMapping("/{paymentId}/cancel")
     public ResponseEntity<PaymentView> cancel(@PathVariable String paymentId) {
-        return payments.byId(paymentId)
-                .map(p -> withStatus(payments.cancel(p) == PaymentStatus.CANCELLED, p))
+        return payments.cancel(paymentId)
+                .map(p -> withStatus(p.status() == PaymentStatus.CANCELLED, p))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     /** 200 when REFUNDED (now or before); 409 with the current status when it never succeeded. */
     @PostMapping("/{paymentId}/refund")
     public ResponseEntity<PaymentView> refund(@PathVariable String paymentId) {
-        return payments.byId(paymentId)
-                .map(p -> withStatus(payments.refund(p) == PaymentStatus.REFUNDED, p))
+        return payments.refund(paymentId)
+                .map(p -> withStatus(p.status() == PaymentStatus.REFUNDED, p))
                 .orElse(ResponseEntity.notFound().build());
     }
 
