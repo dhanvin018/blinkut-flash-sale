@@ -103,10 +103,11 @@ k6 run -e BASE_URL=https://13-234-57-88.sslip.io load/reserve-spike.js         #
 Results are written to `load/results/`; reading them: `load/README.md`. Each run seeds its own store via
 `/api/eval/setup` (cleanup: O3).
 
-Chaos (locally, with `--profile apps --profile obs`): stop a service in the middle of a run and check that
-no unit is oversold and every order ends final once it is back, e.g.
-`docker compose stop inventory-service; sleep 30; docker compose start inventory-service`. Then ask the
-copilot what happened.
+Chaos test (local only, `chaos/README.md`): kills a service while orders are in flight and checks that every order
+recovers. `python chaos/chaos.py up`, then `run inventory-service` or `run all`, then `down`.
+
+After a crash (not a deploy), a consumer's events wait about 45 s before they move again (O28). That is normal; wait
+a minute before looking for another cause.
 
 ## 9. Secrets and access
 

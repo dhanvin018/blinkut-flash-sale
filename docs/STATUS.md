@@ -5,11 +5,12 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 ## Handoff
 Read this first in a cloud session.
 - **Live (`main` = PR #31 + docs, 2026-12-25):** M1-M7, plus the nearest-store bonus (`POST /api/cart/reserve-nearest`, ADR 0006), the sold-out hint per quantity (O25) and a warm-up at the end of every deploy (O24). API, architecture and runbook docs are current.
-- **Next:** (1) G1 chaos script (`feat/chaos-script`); (2) O23 checkout p95 if time allows; (3) Dhanvin reviews the Notion databases (My verdict / My decision); (4) Sat night: task 16 (scan history for secrets, repo public, ruleset); (5) Sun: walkthrough prep (18), submit (19).
+- **Next:** (1) review and merge `feat/chaos-script` (G1); O28 if wanted; (2) O23 checkout p95 if time allows; (3) Dhanvin reviews the Notion databases (My verdict / My decision); (4) Sat night: task 16 (scan history for secrets, repo public, ruleset); (5) Sun: walkthrough prep (18), submit (19).
 - **Still owed:** Day 4 and Day 5 Notion concepts pages, growth log, pages 14-15 in the CLAUDE.md §1d table.
 - **Notion:** study guide in sync with PR #31 (databases: decisions #1-#114, optimizations O1-O26).
 
 ## Done
+- 2026-12-25: **Chaos test (G1)** (`feat/chaos-script`, DECISIONS #124-#127, `chaos/README.md`): SIGKILL each of 6 services mid-flow on a private local copy; 6/6 recovered, 0 lost, 0 oversold, 0 done twice. Found O28 (crashed consumer's events wait 45 s). Code by Claude (build mode).
 - 2026-12-25: PR #33 merged (`3a95233`), deploy green. Repair run on the VM: the one stuck order (12-22 smoke test) went REFUNDING -> CANCELLED, payment REFUNDED; no waiting orders, no errors.
 - 2026-12-25: **Payments survive a restart (O7)** (`fix/payment-mock-durable`, DECISIONS #119-#122): payment-mock on Postgres, pg-main init script repeatable and run on every deploy, one-off repair script for the stuck refund. Code by Claude.
 - 2026-12-25: PR #32 merged (`f4646e2`), deploy green. Live: 4 dead-letter topics exist and are empty, `dlq.sh list` works on the VM. No event parked live yet.
@@ -43,7 +44,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- None. Last merged: #31, #32, #33.
+- `feat/chaos-script` (G1, waiting for Dhanvin's review). Last merged: #31, #32, #33.
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -72,7 +73,7 @@ Read this first in a cloud session.
 
 **Added 12-25 from a re-read of the brief** (bonus +30 and G1/G2 were never in this backlog)
 - C: bonus, nearest store with stock: done, merged (#29) and verified live (`load/README.md`).
-- ~~C: G2 dead-letter topic + replay tool~~ built (`feat/dead-letter-queue`). C: G1 chaos script (kill a consumer mid-flow, show recovery).
+- ~~C: G2 dead-letter topic + replay tool~~ built (`feat/dead-letter-queue`). ~~C: G1 chaos script~~ built (`feat/chaos-script`).
 - ~~C: O24 warm-up after deploy; O25 sold-out hint ignores quantity~~ done (PR #31). C: O23 (checkout p95) if time allows.
 
 **Sun 12-27: M1 docs + submission**
@@ -102,6 +103,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-25 (pc, late night): built and ran the chaos test (G1). Stopped the crash-looping local stack on Dhanvin's OK (its data is kept).
 - 2026-12-25 (pc, night): merged #33 and repaired the stuck refund. Dhanvin weighed "first to check out wins" and kept the 5-minute hold (#123). Notion study guide updated: hub, 1, 3, 5, 7, 9, 11, 12, 13, both databases.
 - 2026-12-25 (pc, night): merged #32; Notion study guide updated: hub, 0, 6, 9, 11, 12, 13, both databases. Found a refund that could never finish (the 12-22 smoke-test order) because the provider forgot the payment (O7); built the fix.
 - 2026-12-25 (pc, evening): built G2 (dead letters + replay). Two big test suites at once ran the PC out of memory: O27.

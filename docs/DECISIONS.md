@@ -220,3 +220,12 @@ Superseded rows stay; add a new row that says what replaced them.
 | # | Decision | Why | Rejected | By | Where |
 |---|---|---|---|---|---|
 | 123 | Keep the 5-minute hold at the cart (confirms #10) | The brief requires a reserve with 409 when sold out and holds with a TTL; customers don't lose the item at the payment step. Cost: abandoned carts lock units for up to 5 min | First to check out wins (two people charged for one unit, or a hold that only starts later); a 2-min hold extended at checkout | D | ADR 0002 |
+
+## Chaos test (Day 5, G1)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 124 | The chaos test runs on a private local copy (own compose project, volumes, port) and can't be aimed at the live site | Killing services on the graded VM risks a grader's run | A script for the VM; reusing the normal local stack (mixes with its data) | D (do it), C (design) | `chaos/` |
+| 125 | SIGKILL, not `docker stop` | A crash gives no graceful shutdown, so half-done work is really abandoned | `stop` (lets the service finish and commit first) | C | `chaos/chaos.py` |
+| 126 | A run fails if no work was waiting during the outage | Otherwise a kill that came too late would "pass" and prove nothing | Checking only the end state | C | `chaos/chaos.py` |
+| 127 | Final checks compare order, hold, payment and notification in the databases, one by one | Matching totals can hide one order charged without a unit and another the other way round | Totals only; the public API only (can't see holds or payments) | C | `chaos/chaos.py` |

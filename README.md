@@ -5,7 +5,7 @@ Zero-oversell inventory for a festival flash sale: thousands of people try to bu
 
 **Live:** https://13-234-57-88.sslip.io (health: `/actuator/health`) · **API:** [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ·
 **Events:** [`docs/events/`](docs/events/) · **Architecture:** [`docs/architecture.md`](docs/architecture.md) ·
-**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (123 rows) + [`docs/adr/`](docs/adr/)
+**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (127 rows) + [`docs/adr/`](docs/adr/)
 
 ## What it does
 
@@ -115,6 +115,7 @@ consistent. The test also found the real bottleneck (the gateway's connections, 
 | `notification-worker/` | One notification per final order outcome |
 | `ops-mcp/` | AI-ops MCP server (Python) over Prometheus + Loki |
 | `load/` | k6 scripts and results |
+| `chaos/` | Chaos test: kill a service mid-flow, check that every order recovers |
 | `deploy/`, `.github/workflows/` | Production compose, Caddy, deploy via GitHub OIDC → AWS SSM (no SSH) |
 | `docs/` | ADRs, design docs, decisions, optimizations, API, events, runbook |
 
