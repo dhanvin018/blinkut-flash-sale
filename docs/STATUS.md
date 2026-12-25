@@ -37,7 +37,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- `feat/nearest-store` (bonus, waiting for Dhanvin's review). Last merged: #28.
+- `docs/nearest-store-live` (live results). Last merged: #29 (nearest store).
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -65,9 +65,9 @@ Read this first in a cloud session.
 16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
 
 **Added 12-25 from a re-read of the brief** (bonus +30 and G1/G2 were never in this backlog)
-- C: bonus, nearest store with stock: built on `feat/nearest-store`; after merge, check it live and update Notion (hub, 0, 2, 9, 10, 12, 13, decisions and optimizations databases).
+- C: bonus, nearest store with stock: done, merged (#29) and verified live (`load/README.md`).
 - C: G2 dead-letter topic + replay tool, then G1 chaos script (kill a consumer mid-flow, show recovery).
-- C: O24 warm-up after deploy; O25 sold-out hint ignores quantity (small fix); O23 if time allows.
+- C: O24 warm-up after deploy (raised: it took about 2000 users to warm up on 12-25, and graders may be the first crowd); O25 sold-out hint ignores quantity (small fix); O23 if time allows.
 
 **Sun 12-27: M1 docs + submission**
 17. ~~C: OpenAPI for every endpoint, event schema doc, README (run in 5 min), architecture diagram, runbook.~~ Done 12-24: `docs/api/openapi.yaml`, `docs/events/`, `README.md`, `docs/architecture.md`, `docs/runbook.md`.
@@ -96,6 +96,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-25 (pc, afternoon): merged PR #29 on Dhanvin's approval, deploy green, live check passed. Load test: correct in every run, no latency regression once warm.
 - 2026-12-25 (pc): status check found the brief's bonus and G1/G2 missing from the backlog. Built the nearest-store bonus in build mode. Fixed a test leak in `GatewayAuthTest` (a hung-upstream request was recorded 3 s late, in the next test). Opened O25, O26. AWS CLI session expired: Dhanvin signs in again.
 - 2026-12-24 (pc, ~07:25): PR #27 merged (CI green). Notion also updated: page 12 (W4 rewritten with the measured 10x answer; Q21-Q27 on catalog versions, gates that only say no, backpressure, no hidden retries, open vs closed load, correlation-id tracing, cold start), decision #106 row. **Paused here by Dhanvin.**
 - 2026-12-24 (pc, ~07:00): task 17 docs: `docs/api/openapi.yaml` (6 public endpoints, validated with openapi-spec-validator), README that runs in 5 minutes, `docs/architecture.md` (service map, golden-path sequence, order state machine, consistency model), `docs/runbook.md`. Notion study guide updated: hub (built table, pages 14-15 in reading order, 10x answer), 0 (21 new terms), 10 and 11 (pointers to the databases, load-test finding), 13 (F2, F7-F12, N5-N10 → built/live with proofs); O23-O24 rows added to the optimizations database.

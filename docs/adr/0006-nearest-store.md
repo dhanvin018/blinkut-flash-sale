@@ -1,6 +1,6 @@
 # ADR 0006: Fulfil from the nearest store that has stock (bonus)
 
-Status: proposed (2026-12-25, Claude in build mode; accepted when Dhanvin approves the PR)
+Status: accepted (2026-12-25, Claude in build mode; Dhanvin approved merging PR #29)
 
 ## Context
 
