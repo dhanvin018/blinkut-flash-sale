@@ -196,3 +196,12 @@ Superseded rows stay; add a new row that says what replaced them.
 |---|---|---|---|---|---|
 | 113 | The sold-out hint remembers the smallest quantity that failed and refuses only that many or more | One flag per item let a failed request for 5 block buyers of 1 for up to 2 s while units remained (O25) | Set the hint only when 1 unit fails (bulk requests would always reach the hot row) | C | `SoldOutFlags` |
 | 114 | Every deploy warms the live path with real requests, at most 60 s, until p95 stops improving; it can never fail a deploy | The first crowd after a deploy got p95 2.8 s instead of 0.7 s (O24), and that crowd may be the graders | AOT cache / CDS (JDK or image changes days before the deadline); k6 on the VM (one more image; Python is already there) | C | `deploy/warmup.py` |
+
+## Dead letters (Day 5, G2)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 115 | An event that still fails after 5 min, or is malformed, is parked in a dead-letter topic; the offset moves only after the broker has it | It used to be skipped with a log line: lost | Retry forever (blocks the partition); retry topics (break per-key order in normal operation); a dead-letter table (useless when the database is what's down) | D (do it), C (design) | ADR 0007 |
+| 116 | One dead-letter topic per consumer, not per source topic (changes ADR 0004 D7's `<topic>.dlq`) | `order.events` has two readers; a shared one can't say who failed | `<topic>.dlq` | C | ADR 0007 §1 |
+| 117 | Replay = same key and event id back to the source topic, started by a person | Every reader is idempotent and guards its state, so repeats and late events are harmless | Automatic replay (a poison event loops forever); an endpoint per service | C | `deploy/dlq.sh` |
+| 118 | The tool's bookmark moves only after the re-send is acknowledged | A crash in between sends twice, never zero times | Commit first (could lose an event) | C | `deploy/dlq.sh` |

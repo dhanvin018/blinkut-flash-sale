@@ -255,7 +255,7 @@
       "uid": "prom"
      },
      "expr": "sum by (to) (rate(saga_transitions_total[1m]))",
-     "legendFormat": "\u2192 {{to}}",
+     "legendFormat": "→ {{to}}",
      "refId": "A"
     }
    ],
@@ -370,6 +370,37 @@
    "id": 10
   },
   {
+   "type": "timeseries",
+   "title": "Dead letters parked in the last hour (0 is healthy)",
+   "description": "relay or broker stuck if this climbs",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 40
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prom"
+     },
+     "expr": "sum by (consumer, error) (increase(consumer_dead_lettered_total[1h]))",
+     "legendFormat": "{{consumer}} {{error}}",
+     "refId": "A"
+    }
+   ],
+   "id": 12
+  },
+  {
    "type": "logs",
    "title": "Error logs (all services)",
    "id": 11,
@@ -381,7 +412,7 @@
     "h": 10,
     "w": 24,
     "x": 0,
-    "y": 40
+    "y": 48
    },
    "targets": [
     {
