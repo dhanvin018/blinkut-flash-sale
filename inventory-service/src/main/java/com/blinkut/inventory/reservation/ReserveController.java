@@ -62,7 +62,7 @@ public class ReserveController {
         String store = request.storeId();
         String product = request.productId();
 
-        if (soldOut.isSoldOut(store, product)) {
+        if (soldOut.isSoldOut(store, product, request.qty())) {
             meters.counter("reserve.outcome", "result", "sold_out_fast").increment();
             // A retry from someone who already holds a unit still gets it back (idempotent reserve).
             return reservations.liveHold(userId, store, product)
@@ -78,7 +78,7 @@ public class ReserveController {
                 yield reply(existing ? HttpStatus.OK : HttpStatus.CREATED, Map.of("reservation_id", id));
             }
             case WaitingRoom.Admission.Served<ReserveResult>(ReserveResult.SoldOut s) -> {
-                soldOut.markSoldOut(store, product, epoch);
+                soldOut.markSoldOut(store, product, request.qty(), epoch);
                 meters.counter("reserve.outcome", "result", "sold_out").increment();
                 yield reply(HttpStatus.CONFLICT, Map.of("error", "sold_out"));
             }

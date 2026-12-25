@@ -22,7 +22,7 @@ the worst a wrong gate can do is turn someone away too early (a brief undersell)
 | # | Gate | Where | What it does | Answer |
 |---|---|---|---|---|
 | 1 | Per-user rate limit | gateway | Token bucket per JWT subject on `POST /api/cart/reserve` and `POST /api/checkout`: 5/s, burst 10 | 429 + `Retry-After` |
-| 2 | Sold-out hint | inventory | In-memory flag per item, set when a reserve finds no stock, cleared after any commit that returns stock; 2 s max age | 409 (or 200 with your existing hold) |
+| 2 | Sold-out hint | inventory | In-memory hint per item: the smallest quantity a reserve could not get (DECISIONS #113); refuses that many or more, cleared after any commit that returns stock; 2 s max age | 409 (or 200 with your existing hold) |
 | 3 | Waiting room | inventory | Per item: at most 2 reserves in flight, a FIFO line of at most 400, at most 2 s wait; global cap 8 in flight | 429 + `Retry-After` from Little's law |
 | 4 | Guarded reserve | inventory DB | Unchanged (ADR 0002) | 201 / 200 / 409 |
 

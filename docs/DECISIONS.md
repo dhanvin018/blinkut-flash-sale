@@ -189,3 +189,10 @@ Superseded rows stay; add a new row that says what replaced them.
 | 110 | `reservation.nearest` + partial unique index on (user, product): one nearest hold across all stores | A retry can reach a different store, which the per-store index can't see → two units for one user | Advisory lock; check in Java first (check-then-act) | C | ADR 0006 §4, `NearestStoreTest` |
 | 111 | 409 only when a fresh read finds no stock in range; otherwise 429. A busy store doesn't spill to a farther one | Don't say "sold out" while units remain; "nearest" keeps its meaning | Spill on busy (spreads load, breaks the promise) | C | ADR 0006 §5 |
 | 112 | Locations in inventory's database, set by our own eval-flagged hook | The search joins them to live stock; the brief's setup contract stays exact | Catalog service (extra hop, lagging copy); extra fields on `/api/eval/setup` | C | ADR 0006 §6 |
+
+## Before the graders arrive (Day 5)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 113 | The sold-out hint remembers the smallest quantity that failed and refuses only that many or more | One flag per item let a failed request for 5 block buyers of 1 for up to 2 s while units remained (O25) | Set the hint only when 1 unit fails (bulk requests would always reach the hot row) | C | `SoldOutFlags` |
+| 114 | Every deploy warms the live path with real requests, at most 60 s, until p95 stops improving; it can never fail a deploy | The first crowd after a deploy got p95 2.8 s instead of 0.7 s (O24), and that crowd may be the graders | AOT cache / CDS (JDK or image changes days before the deadline); k6 on the VM (one more image; Python is already there) | C | `deploy/warmup.py` |
