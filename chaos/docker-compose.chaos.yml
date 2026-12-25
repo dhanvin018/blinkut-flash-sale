@@ -1,0 +1,8 @@
+# Used only by chaos/chaos.py, on top of docker-compose.yml, as the separate project "blinkut-chaos":
+# its own volumes, its own image tag, and one port, so it can't touch the normal local stack or the VM.
+services:
+  postgres: { ports: !reset [] }
+  postgres-inventory: { ports: !reset [] }
+  redpanda: { ports: !reset [] }
+  redis: { ports: !reset [] }
+  gateway: { ports: !override ["127.0.0.1:18080:8080"] }
