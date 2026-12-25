@@ -72,6 +72,7 @@ inventory, checkout and notification-worker show up together.
 | Orders stuck in PAYMENT_PENDING | `saga.oldest.age{status="PAYMENT_PENDING"}` | payment-mock down or webhooks not arriving (check Caddy → gateway route). The 2-min timeout + reconcile resolve them. |
 | Orders stuck in PAID | `saga.oldest.age{status="PAID"}`, `saga.paid.resent` | inventory consumer behind or down; the PAID timer re-sends OrderPaid every minute. |
 | Catalog shows old stock | `catalog.event.lag`, `outbox.oldest.unpublished.age` | Relay or broker behind. If the copy is wrong, replay it (7). |
+| Dead letters on the dashboard | `deploy/dlq.sh list <consumer>` | An event failed for 5 min or was malformed. Fix the cause, then replay (section 10). |
 | Gateway restarts / slow under load | `docker stats`, `memory.events` in the container | Memory limit hit (DECISIONS #105: gateway has 1 GiB, heap 60%). |
 
 ## 7. Rebuild the catalog read model (replay)
@@ -115,3 +116,21 @@ copilot what happened.
   payment-mock and checkout to restart together (both read it from the same `.env`).
 - GHCR pull token expires around 2027-01-20: replace `/blinkut/ghcr-token` before then.
 - After grading: set `EVAL_HOOKS_ENABLED=false` in `/blinkut/env` (the setup hook issues tokens to anyone).
+
+## 10. Dead letters (ADR 0007)
+
+An event a consumer can't process is parked in `<consumer>.dlq` with its reason. Nothing is lost, but nobody retries it until you do.
+
+```bash
+# On the VM, in /opt/blinkut (locally: leave COMPOSE out)
+export COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --profile apps"
+deploy/dlq.sh list    inventory-service   # what and why: dlq-error, dlq-origin=topic/partition@offset
+deploy/dlq.sh replay  inventory-service   # after fixing the cause; safe to repeat
+deploy/dlq.sh discard inventory-service   # can never work and isn't needed
+```
+
+Consumers: `inventory-service`, `checkout-service`, `catalog-service`, `notification-worker`.
+
+- Database was down → replay. Bug in the consumer → deploy the fix, then replay. Malformed event → fix the producer; discard.
+- A replayed event that still fails comes back to the same list.
+- `replay` says "sent N of M": the bookmark didn't move; run it again.

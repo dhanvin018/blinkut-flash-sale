@@ -74,9 +74,9 @@ order is retried after one timeout (2 min) or `refund-retry` (10 s), not every t
 ## 5. Consumer failures
 
 `DefaultErrorHandler`: retry with backoff (0.5 s doubling to 10 s, up to 5 min) while the partition waits,
-which keeps per-key order; a malformed event (bad JSON, missing field, bad UUID) is skipped at once and
-logged (`malformedEventDoesNotBlock`). After 5 minutes of failures an event is logged and skipped: no DLQ
-yet (ADR 0004 stretch, O7).
+which keeps per-key order. A malformed event (bad JSON, missing field, bad UUID) at once, and any other after
+5 minutes of failures, is parked in the consumer's dead-letter topic (`malformedEventDoesNotBlock`,
+`DeadLetterTest`); `deploy/dlq.sh` replays it (ADR 0007).
 
 ## 6. Known limits
 
