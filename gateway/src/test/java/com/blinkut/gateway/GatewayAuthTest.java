@@ -123,6 +123,33 @@ class GatewayAuthTest {
     }
 
     @Test
+    void reserveNearestNeedsATokenAndCarriesTheUser() {
+        String body = "{\"product_id\":\"p1\",\"qty\":1,\"lat\":12.9,\"lng\":77.6}";
+        assertThat(post("/api/cart/reserve-nearest", null, body).status()).isEqualTo(401);
+        assertThat(forwarded).isEmpty();
+
+        assertThat(post("/api/cart/reserve-nearest", tokens.issue("alice"), body).status()).isEqualTo(201);
+        assertThat(forwarded).singleElement().satisfies(f -> {
+            assertThat(f.path()).isEqualTo("/api/cart/reserve-nearest");
+            assertThat(f.userId()).isEqualTo("alice");
+        });
+    }
+
+    @Test
+    void evalStoresForwardsLocationsAndValidatesThem() {
+        assertThat(post("/api/eval/stores", null,
+                "{\"stores\":[{\"store_id\":\"s1\",\"lat\":95,\"lng\":77.6}]}").status()).isEqualTo(400);
+        assertThat(forwarded).isEmpty();
+
+        assertThat(post("/api/eval/stores", null,
+                "{\"stores\":[{\"store_id\":\"s1\",\"lat\":12.9,\"lng\":77.6}]}").status()).isEqualTo(204);
+        assertThat(forwarded).singleElement().satisfies(f -> {
+            assertThat(f.path()).isEqualTo("/internal/eval/stores");
+            assertThat(f.body()).contains("\"store_id\":\"s1\"", "\"lat\":12.9");
+        });
+    }
+
+    @Test
     void evalSetupValidatesInput() {
         assertThat(post("/api/eval/setup", null,
                 "{\"store_id\":\"s1\",\"product_id\":\"p1\",\"stock\":5,\"users\":0}").status()).isEqualTo(400);
@@ -289,6 +316,11 @@ class GatewayAuthTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
             server.createContext("/", exchange -> {
+                // Recorded on arrival: after the sleep below it would land in the next test's list.
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                var h = exchange.getRequestHeaders();
+                forwarded.add(new Forwarded(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        h.getFirst("X-User-Id"), body, h.getFirst("X-Signature"), h.getFirst("Idempotency-Key")));
                 if (exchange.getRequestURI().getPath().equals("/api/orders/slow")) {
                     try {
                         Thread.sleep(3000); // a hung upstream
@@ -296,10 +328,6 @@ class GatewayAuthTest {
                         Thread.currentThread().interrupt();
                     }
                 }
-                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                var h = exchange.getRequestHeaders();
-                forwarded.add(new Forwarded(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
-                        h.getFirst("X-User-Id"), body, h.getFirst("X-Signature"), h.getFirst("Idempotency-Key")));
                 if (body.contains("\"shed\"")) { // inventory's waiting room is full
                     exchange.getResponseHeaders().set("Retry-After", "1");
                     exchange.sendResponseHeaders(429, -1);

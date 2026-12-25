@@ -77,11 +77,20 @@ public class JdbcReservationService implements ReservationService {
 
     @Override
     public ReserveResult reserve(String userId, String storeId, String productId, int qty) {
+        return reserve(userId, storeId, productId, qty, false);
+    }
+
+    @Override
+    public ReserveResult reserveForNearest(String userId, String storeId, String productId, int qty) {
+        return reserve(userId, storeId, productId, qty, true);
+    }
+
+    private ReserveResult reserve(String userId, String storeId, String productId, int qty, boolean nearest) {
         if (qty <= 0) {
             throw new IllegalArgumentException("qty must be positive, was " + qty);
         }
         for (int attempt = 1; attempt <= MAX_CLAIM_ATTEMPTS; attempt++) {
-            ReserveResult result = tx.execute(status -> tryReserve(status, userId, storeId, productId, qty));
+            ReserveResult result = tx.execute(status -> tryReserve(status, userId, storeId, productId, qty, nearest));
             if (result != null) {
                 return result;
             }
@@ -98,15 +107,17 @@ public class JdbcReservationService implements ReservationService {
      *     we read it (released or confirmed in between); the caller then tries again
      */
     private ReserveResult tryReserve(TransactionStatus status, String userId, String storeId,
-            String productId, int qty) {
+            String productId, int qty, boolean nearest) {
 
         // 1. Claim. If another transaction holds an uncommitted claim on the same key, this waits for it:
         //    it committed → conflict, DO NOTHING, no row; it rolled back (e.g. sold out) → our insert goes in.
+        //    No conflict target: a nearest claim must yield to either unique index, the per-store one or
+        //    "one nearest hold per user and product" (ADR 0006 §4).
         //    ON CONFLICT, not catch-the-exception: a failed statement aborts the whole Postgres transaction.
         Optional<UUID> claimed = jdbc.sql("""
-                INSERT INTO reservation (id, user_id, store_id, product_id, qty, status, expires_at)
-                VALUES (:id, :user, :store, :product, :qty, 'HELD', now() + make_interval(secs => :ttl))
-                ON CONFLICT (user_id, store_id, product_id) WHERE status = 'HELD' DO NOTHING
+                INSERT INTO reservation (id, user_id, store_id, product_id, qty, status, expires_at, nearest)
+                VALUES (:id, :user, :store, :product, :qty, 'HELD', now() + make_interval(secs => :ttl), :nearest)
+                ON CONFLICT DO NOTHING
                 RETURNING id
                 """)
                 .param("id", UUID.randomUUID())
@@ -115,6 +126,7 @@ public class JdbcReservationService implements ReservationService {
                 .param("product", productId)
                 .param("qty", qty)
                 .param("ttl", ttl.toMillis() / 1000.0)
+                .param("nearest", nearest)
                 .query(UUID.class)
                 .optional();
 
@@ -124,8 +136,11 @@ public class JdbcReservationService implements ReservationService {
             //    was released or confirmed in the meantime → null → caller retries the claim.
             Optional<ExistingHold> existing = jdbc.sql("""
                     SELECT id, expires_at <= now() AS expired FROM reservation
-                     WHERE user_id = :user AND store_id = :store AND product_id = :product AND status = 'HELD'
+                     WHERE user_id = :user AND product_id = :product AND status = 'HELD'
+                       AND (store_id = :store OR (:nearest AND nearest))
+                     ORDER BY nearest DESC LIMIT 1
                     """)
+                    .param("nearest", nearest)
                     .param("user", userId)
                     .param("store", storeId)
                     .param("product", productId)

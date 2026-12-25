@@ -24,6 +24,13 @@ public interface ReservationService {
     ReserveResult reserve(String userId, String storeId, String productId, int qty);
 
     /**
+     * {@link #reserve} at one candidate store of a nearest-store search. Same guards, plus: at most one
+     * nearest hold per user and product across <em>all</em> stores (ADR 0006 §4). So the returned
+     * reservation can be at another store than {@code storeId} when {@code existing} is true.
+     */
+    ReserveResult reserveForNearest(String userId, String storeId, String productId, int qty);
+
+    /**
      * Moves a reservation HELD → RELEASED and returns its stock, both in one transaction, only if it
      * was still HELD (ADR 0002 §5). Safe to call any number of times, from any number of threads.
      *
