@@ -178,3 +178,14 @@ Superseded rows stay; add a new row that says what replaced them.
 | # | Decision | Why | Rejected | By | Where |
 |---|---|---|---|---|---|
 | 106 | One hand-written OpenAPI 3.1 file for the public API, checked by `openapi-spec-validator`; not generated from code (springdoc). | The contract is fixed by the brief and small (6 endpoints); hand-written keeps the status codes and their meaning (e.g. 404 for not-yours, 429 + Retry-After) exact and readable, with no new runtime dependency on 6 services. | springdoc-openapi (generated, but needs annotations everywhere to get the error codes right, and adds a dependency and an endpoint to every service). | C | `docs/api/openapi.yaml` |
+
+## Nearest store (Day 5, bonus)
+
+| # | Decision | Why | Rejected | By | Where |
+|---|---|---|---|---|---|
+| 107 | Build the "nearest store with stock" bonus | +30 points for any live bonus, and nothing was planned for it; it exercises the hardest part (reservation races) | Restock suggestions (simpler, less to defend); Kubernetes manifests (not live on one VM) | D | ADR 0006 |
+| 108 | Separate endpoint `POST /api/cart/reserve-nearest`; `/api/cart/reserve` unchanged | The graded hook must 409 when its store is sold out | A `fallback` flag on the graded endpoint | C | ADR 0006 §1 |
+| 109 | One short transaction per store tried; a stale read only suggests candidates | A single transaction would keep every lost hot row locked and could deadlock two searches | One transaction around the search | C | ADR 0006 §2-3 |
+| 110 | `reservation.nearest` + partial unique index on (user, product): one nearest hold across all stores | A retry can reach a different store, which the per-store index can't see → two units for one user | Advisory lock; check in Java first (check-then-act) | C | ADR 0006 §4, `NearestStoreTest` |
+| 111 | 409 only when a fresh read finds no stock in range; otherwise 429. A busy store doesn't spill to a farther one | Don't say "sold out" while units remain; "nearest" keeps its meaning | Spill on busy (spreads load, breaks the promise) | C | ADR 0006 §5 |
+| 112 | Locations in inventory's database, set by our own eval-flagged hook | The search joins them to live stock; the brief's setup contract stays exact | Catalog service (extra hop, lagging copy); extra fields on `/api/eval/setup` | C | ADR 0006 §6 |
