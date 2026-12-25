@@ -4,9 +4,10 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Handoff
 Read this first in a cloud session.
-- **Live (`main` = PR #27, 2026-12-24):** M1-M7 built and deployed: reserve/release/confirm + sweeper, checkout + webhook + saga, outbox events, catalog read model, notifications, spike protection (429 + Retry-After), observability + ops MCP, load tests (1000 users p95 2.2 s, 0 errors, 0 oversell). Task 17 docs done: `README.md`, `docs/api/openapi.yaml`, `docs/architecture.md`, `docs/runbook.md`.
-- **Paused at ~07:25 IST 12-24.** Next: (1) add Notion pages 14 (Decisions database) and 15 (Optimizations database) to the CLAUDE.md §1d page table, in a PR for Dhanvin to approve; (2) Day 4 Notion concepts page + growth log; (3) Dhanvin reviews the two databases (My verdict / My decision columns), then picks which open O-items (O2, O23, O24) to do before Sunday; (4) Sat night: task 16 (public + ruleset); (5) Sun: walkthrough prep (18), submit (19).
-- **Notion:** study guide in sync with `main` = PR #27 (hub, pages 0, 10-13; databases 14 with #1-#106 and 15 with O1-O24).
+- **Live (`main` = PR #31 + docs, 2026-12-25):** M1-M7, plus the nearest-store bonus (`POST /api/cart/reserve-nearest`, ADR 0006), the sold-out hint per quantity (O25) and a warm-up at the end of every deploy (O24). API, architecture and runbook docs are current.
+- **Next:** (1) G2 dead-letter topic + replay tool, then G1 chaos script; (2) O23 checkout p95 if time allows; (3) Dhanvin reviews the Notion databases (My verdict / My decision); (4) Sat night: task 16 (scan history for secrets, repo public, ruleset); (5) Sun: walkthrough prep (18), submit (19).
+- **Still owed:** Day 4 and Day 5 Notion concepts pages, growth log, pages 14-15 in the CLAUDE.md §1d table.
+- **Notion:** study guide in sync with PR #31 (databases: decisions #1-#114, optimizations O1-O26).
 
 ## Done
 - 2026-12-25: **Sold-out hint per quantity (O25) and deploy warm-up (O24)** (PR #31, DECISIONS #113-#114). 2 new tests, both fail on the old behaviour. First 500-user run after a deploy: p95 2.8 s → 1.26 s. Code by Claude (build mode).
