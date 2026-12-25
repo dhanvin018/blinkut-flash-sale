@@ -33,6 +33,7 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
       CHECKOUT_DB_PASSWORD: ${CHECKOUT_DB_PASSWORD:-checkout}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment}
     command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=128MB"]
     ports: ["127.0.0.1:5432:5432"]
     volumes:
@@ -134,6 +135,8 @@ services:
     image: ghcr.io/dhanvin018/blinkut-payment-mock:${TAG:-local}
     environment:
       <<: *app-env
+      DB_USER: payment
+      DB_PASSWORD: "${PAYMENT_DB_PASSWORD:-payment}"
       PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-}"
 
   notification-worker:
