@@ -51,6 +51,8 @@ Hub: [Blinkut Flash Sale: architecture study guide](https://app.notion.com/p/43f
 | 11. Gaps, optimizations, 10x | `43f80e893b19810e9bfadd7a2c72e276` | `docs/OPTIMIZATIONS.md` changes; an item gets built |
 | 12. Self-test | `43f80e893b1981828ae8f6f04bf0a1ac` | a new concept worth a question (add a toggle Q + answer) |
 | 13. Requirements → decisions map | `43f80e893b1981a5bb99fe09053bf069` | a requirement gets new decisions, new proof, or a new status |
+| 14. Decisions (database) | `44080e893b1981139c7ec28f4606bfd8` | every new row in `docs/DECISIONS.md` (one database row each) |
+| 15. Optimizations (database) | `44080e893b198199b298c332a4350e28` | an item in `docs/OPTIMIZATIONS.md` is added or changes status |
 
 Rules:
 1. **When:** after the PR merges (the guide describes `main`, i.e. what is live), in the same session. Put "Notion study guide updated: <pages>" in the session-log line of STATUS.md.

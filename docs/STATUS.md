@@ -4,12 +4,14 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Handoff
 Read this first in a cloud session.
-- **Live (`main` = PR #31 + docs, 2026-12-25):** M1-M7, plus the nearest-store bonus (`POST /api/cart/reserve-nearest`, ADR 0006), the sold-out hint per quantity (O25) and a warm-up at the end of every deploy (O24). API, architecture and runbook docs are current.
-- **Next:** (1) review and merge `feat/chaos-script` (G1); O28 if wanted; (2) O23 checkout p95 if time allows; (3) Dhanvin reviews the Notion databases (My verdict / My decision); (4) Sat night: task 16 (scan history for secrets, repo public, ruleset); (5) Sun: walkthrough prep (18), submit (19).
-- **Still owed:** Day 4 and Day 5 Notion concepts pages, growth log, pages 14-15 in the CLAUDE.md §1d table.
-- **Notion:** study guide in sync with PR #31 (databases: decisions #1-#114, optimizations O1-O26).
+- **Live (`main` = PR #34, 2026-12-25):** everything the brief requires (M1-M7), both good-to-haves (G1 chaos test, G2 dead letters + replay) and one bonus (nearest store with stock, ADR 0006). API, architecture and runbook docs are current.
+- **Next:** (1) Sat night: rescan anything new for secrets, Dhanvin makes the repo public, then the ruleset on `main` (task 16); (2) Sun: walkthrough prep (18), submit (19); (3) Dhanvin reviews the Notion databases (My verdict / My decision). Optional, only if time is left: O23 (checkout p95), O28 (45 s wait after a consumer crash).
+- **Still owed:** Day 4 and Day 5 Notion concepts pages, growth log.
+- **Notion:** study guide in sync with PR #34 (databases: decisions #1-#127, optimizations O1-O28).
 
 ## Done
+- 2026-12-26: **Secret scan before going public** (task 16, first half): all 126 commits and every PR branch, CI logs, PR text and CI build artifacts, with gitleaks plus an exact search. No real secret found; the flags were random test ids, throwaway test passwords and Docker Hub's own expired download links. Some CI jobs have no log to scan. Repeat for anything added before the repo goes public.
+- 2026-12-25: PR #34 merged (`089ba12`), deploy green. 45 earlier payments were still there after the deploy: first live proof that payments survive a restart (O7).
 - 2026-12-25: **Chaos test (G1)** (`feat/chaos-script`, DECISIONS #124-#127, `chaos/README.md`): SIGKILL each of 6 services mid-flow on a private local copy; 6/6 recovered, 0 lost, 0 oversold, 0 done twice. Found O28 (crashed consumer's events wait 45 s). Code by Claude (build mode).
 - 2026-12-25: PR #33 merged (`3a95233`), deploy green. Repair run on the VM: the one stuck order (12-22 smoke test) went REFUNDING -> CANCELLED, payment REFUNDED; no waiting orders, no errors.
 - 2026-12-25: **Payments survive a restart (O7)** (`fix/payment-mock-durable`, DECISIONS #119-#122): payment-mock on Postgres, pg-main init script repeatable and run on every deploy, one-off repair script for the stuck refund. Code by Claude.
@@ -44,7 +46,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- `feat/chaos-script` (G1, waiting for Dhanvin's review). Last merged: #31, #32, #33.
+- `docs/status-before-public` (this docs refresh). Last merged: #32, #33, #34.
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -69,7 +71,7 @@ Read this first in a cloud session.
 13. ~~C: correlation IDs, RED metrics, dashboard~~ done (`feat/m7-observability`, DECISIONS #100, #101, #103).
 14. ~~C: AI ops MCP server~~ done (`ops-mcp/`, #102); tested on a local chaos run (inventory stopped during 40 checkouts → top hypothesis: inventory unavailable).
 15. ~~C: k6 on the deployment incl. the checkout flow~~ done (`feat/m6-load-tests`, `load/README.md` Day 4): full flow live 300/100 → 84 CONFIRMED, catalog consistent, 0 oversell, 0 5xx. Spike found the real bottleneck (gateway connections, not the hot row): fixed (#105, O22), **verified live**: 1000 users p95 2.2 s (was 6.3-11 s), 0 errors; open-model spike 150/s p95 352 ms.
-16. D: repo public at night; C: ruleset on `main` (PR + `ci / test` required, no force-push), after scanning history for secrets.
+16. ~~C: scan history for secrets~~ done 12-26, clean (rescan new commits just before). D: repo public at night. Then C: ruleset on `main` (PR + `ci / test` required, no force-push).
 
 **Added 12-25 from a re-read of the brief** (bonus +30 and G1/G2 were never in this backlog)
 - C: bonus, nearest store with stock: done, merged (#29) and verified live (`load/README.md`).
@@ -103,6 +105,8 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-26 (pc): scanned the repo for secrets (clean), checked the brief line by line (nothing required is missing), refreshed stale docs. No design change, so no new decision rows and no Notion study guide change.
+- 2026-12-25 (pc, late night): merged #34. Notion study guide updated: hub, 0, 1, 3, 5, 6, 7, 9, 11, 12, 13, both databases.
 - 2026-12-25 (pc, late night): built and ran the chaos test (G1). Stopped the crash-looping local stack on Dhanvin's OK (its data is kept).
 - 2026-12-25 (pc, night): merged #33 and repaired the stuck refund. Dhanvin weighed "first to check out wins" and kept the 5-minute hold (#123). Notion study guide updated: hub, 1, 3, 5, 7, 9, 11, 12, 13, both databases.
 - 2026-12-25 (pc, night): merged #32; Notion study guide updated: hub, 0, 6, 9, 11, 12, 13, both databases. Found a refund that could never finish (the 12-22 smoke-test order) because the provider forgot the payment (O7); built the fix.
