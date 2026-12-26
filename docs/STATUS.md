@@ -4,12 +4,14 @@ Update this before ending any session (terminal, phone or cloud), in the same PR
 
 ## Handoff
 Read this first in a cloud session.
-- **Live (`main` = PR #34, 2026-12-25):** everything the brief requires (M1-M7), both good-to-haves (G1 chaos test, G2 dead letters + replay) and one bonus (nearest store with stock, ADR 0006). API, architecture and runbook docs are current.
+- **Live (`main` = PR #35, 2026-12-26):** everything the brief requires (M1-M7), both good-to-haves (G1 chaos test, G2 dead letters + replay) and one bonus (nearest store with stock, ADR 0006). API, architecture and runbook docs are current.
 - **Next:** (1) Sat night: rescan anything new for secrets, Dhanvin makes the repo public, then the ruleset on `main` (task 16); (2) Sun: walkthrough prep (18), submit (19); (3) Dhanvin reviews the Notion databases (My verdict / My decision). Optional, only if time is left: O23 (checkout p95), O28 (45 s wait after a consumer crash).
 - **Still owed:** Day 4 and Day 5 Notion concepts pages, growth log.
 - **Notion:** study guide in sync with PR #34 (databases: decisions #1-#127, optimizations O1-O28).
 
 ## Done
+- 2026-12-26: **Demo products** (`feat/demo-products`, DECISIONS #128-#129): `deploy/demo-products.sql`, 8 products in 3 stores, stock and events in one transaction, repeatable. `DemoProductsScriptTest` runs the real file. Not run on the live site yet. Code by Claude.
+- 2026-12-26: PR #35 merged (`8f626f8`), deploy green.
 - 2026-12-26: **Secret scan before going public** (task 16, first half): all 126 commits and every PR branch, CI logs, PR text and CI build artifacts, with gitleaks plus an exact search. No real secret found; the flags were random test ids, throwaway test passwords and Docker Hub's own expired download links. Some CI jobs have no log to scan. Repeat for anything added before the repo goes public.
 - 2026-12-25: PR #34 merged (`089ba12`), deploy green. 45 earlier payments were still there after the deploy: first live proof that payments survive a restart (O7).
 - 2026-12-25: **Chaos test (G1)** (`feat/chaos-script`, DECISIONS #124-#127, `chaos/README.md`): SIGKILL each of 6 services mid-flow on a private local copy; 6/6 recovered, 0 lost, 0 oversold, 0 done twice. Found O28 (crashed consumer's events wait 45 s). Code by Claude (build mode).
@@ -46,7 +48,7 @@ Read this first in a cloud session.
 - Memory at idle: 1.6 GB of 7.6 GB used.
 
 ## Open PRs
-- `docs/status-before-public` (this docs refresh). Last merged: #32, #33, #34.
+- `feat/demo-products` (demo products script). Last merged: #33, #34, #35.
 
 ## Backlog: everything left (ordered; D = Dhanvin writes, C = Claude writes)
 **Wed 12-23: M3 checkout saga** (ADR 0003)
@@ -105,6 +107,7 @@ Read this first in a cloud session.
 | Sun 12-27 | Docs, OpenAPI, README, walkthrough prep; submit before 23:59 |
 
 ## Session log
+- 2026-12-26 (pc, midday): wrote the demo products script at Dhanvin's request. Notion still to update after the merge: hub, 6, 12, 13, decisions #128-#129.
 - 2026-12-26 (pc): scanned the repo for secrets (clean), checked the brief line by line (nothing required is missing), refreshed stale docs. No design change, so no new decision rows and no Notion study guide change.
 - 2026-12-25 (pc, late night): merged #34. Notion study guide updated: hub, 0, 1, 3, 5, 6, 7, 9, 11, 12, 13, both databases.
 - 2026-12-25 (pc, late night): built and ran the chaos test (G1). Stopped the crash-looping local stack on Dhanvin's OK (its data is kept).
