@@ -5,7 +5,7 @@ Zero-oversell inventory for a festival flash sale: thousands of people try to bu
 
 **Live:** https://13-234-57-88.sslip.io (health: `/actuator/health`) · **API:** [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ·
 **Events:** [`docs/events/`](docs/events/) · **Architecture:** [`docs/architecture.md`](docs/architecture.md) ·
-**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (127 rows) + [`docs/adr/`](docs/adr/)
+**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (129 rows) + [`docs/adr/`](docs/adr/)
 
 ## What it does
 
@@ -48,6 +48,13 @@ git clone https://github.com/dhanvin018/blinkut-flash-sale && cd blinkut-flash-s
 cp .env.example .env                       # placeholders are fine locally
 docker compose --profile apps up -d --build   # first build ~3-5 min
 curl -s localhost:8080/actuator/health        # {"status":"UP"}
+```
+
+Add 8 demo products in 3 stores (optional; run it again to reset their stock):
+
+```bash
+docker compose exec -T postgres-inventory psql -v ON_ERROR_STOP=1 -U postgres -d inventory < deploy/demo-products.sql
+curl -s localhost:8080/api/stores/demo/products   # also demo-indiranagar, demo-hsr
 ```
 
 Try a sale (needs `jq`):

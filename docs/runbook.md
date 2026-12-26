@@ -136,3 +136,16 @@ Consumers: `inventory-service`, `checkout-service`, `catalog-service`, `notifica
 - Database was down → replay. Bug in the consumer → deploy the fix, then replay. Malformed event → fix the producer; discard.
 - A replayed event that still fails comes back to the same list.
 - `replay` says "sent N of M": the bookmark didn't move; run it again.
+
+## 11. Demo products
+
+`deploy/demo-products.sql` adds 8 products in the stores `demo`, `demo-indiranagar` and `demo-hsr`. The same command
+resets their stock. It cancels open holds on those items, so don't run it while someone is demoing a checkout.
+
+```bash
+# On the VM, in /opt/blinkut (locally: drop the two -f options)
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec -T postgres-inventory \
+  psql -v ON_ERROR_STOP=1 -U postgres -d inventory < deploy/demo-products.sql
+```
+
+Items missing from the list after a few seconds: the event didn't arrive. Check the relay and the catalog's consumer (§6).
