@@ -74,12 +74,11 @@ relay at t=2.5 sees only id 11
 - **Value:** the JSON envelope from `Outbox.append`: `event_id`, `event_type`, `event_version`, `occurred_at`,
   `aggregate_id`, plus the event's own fields.
 
-## 7. Not done yet
+## 7. Added after this design
 
-- Inventory doesn't append any events yet: the TODOs in `JdbcReservationService` (reserve, release, confirm)
-  are in Dhanvin's code (CLAUDE.md §3).
-- JSON Schemas in `docs/events/` and a test that validates produced events (ADR 0004 D5).
-- `correlation_id` on every event (M7).
+- Inventory appends its stock events too (DECISIONS #89).
+- JSON Schemas in `docs/events/`, with contract tests on produced and consumed events (#93).
+- `correlation_id` on every event (#100).
 
 ## 8. Interview questions
 
