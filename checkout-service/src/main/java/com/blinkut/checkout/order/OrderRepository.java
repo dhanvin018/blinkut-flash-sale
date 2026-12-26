@@ -54,7 +54,7 @@ public class OrderRepository {
                 .param("id", id).query(OrderRepository::map).optional();
     }
 
-    /** Object-level authorization (CLAUDE.md §4): by id AND owner, so another user's order is a 404. */
+    /** Object-level authorization: by id AND owner, so another user's order is a 404. */
     public Optional<Order> findByIdAndUser(UUID id, String userId) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE id = :id AND user_id = :user")
                 .param("id", id).param("user", userId).query(OrderRepository::map).optional();

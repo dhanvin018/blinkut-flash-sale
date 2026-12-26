@@ -5,7 +5,7 @@ Zero-oversell inventory for a festival flash sale: thousands of people try to bu
 
 **Live:** https://13-234-57-88.sslip.io (health: `/actuator/health`) · **API:** [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ·
 **Events:** [`docs/events/`](docs/events/) · **Architecture:** [`docs/architecture.md`](docs/architecture.md) ·
-**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) (129 rows) + [`docs/adr/`](docs/adr/)
+**Runbook:** [`docs/runbook.md`](docs/runbook.md) · **Decisions:** [`docs/DECISIONS.md`](docs/DECISIONS.md) + [`docs/adr/`](docs/adr/)
 
 ## What it does
 
@@ -128,3 +128,6 @@ consistent. The test also found the real bottleneck (the gateway's connections, 
 
 Stack: Java 21, Spring Boot 4.2 (virtual threads), Postgres 16, Redpanda, Redis, Docker Compose, Caddy,
 GitHub Actions, one AWS EC2 VM (ap-south-1).
+
+Built with AI assistance (Claude Code). Design decisions and their trade-offs are recorded in
+[`docs/adr/`](docs/adr/) and [`docs/DECISIONS.md`](docs/DECISIONS.md).

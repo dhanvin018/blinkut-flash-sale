@@ -6,7 +6,7 @@ import java.util.UUID;
  * The inventory contract (ADR 0002). Every method is safe under any amount of concurrency:
  * stock can never go below zero, and stock is returned at most once per reservation.
  *
- * <p>Implementation: {@link JdbcReservationService} (written by Dhanvin).
+ * <p>Implementation: {@link JdbcReservationService}.
  */
 public interface ReservationService {
 

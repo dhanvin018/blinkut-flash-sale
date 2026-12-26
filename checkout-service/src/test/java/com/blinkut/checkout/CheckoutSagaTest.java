@@ -35,7 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 
 /**
- * The checkout saga (ADR 0003, backlog item 7): webhook → transitions → outbox, inventory's replies over
+ * The checkout saga (ADR 0003): webhook → transitions → outbox, inventory's replies over
  * the real broker, and the timeout / refund jobs against a scripted provider. The jobs' scheduler is off:
  * each test runs a job itself, so nothing races the assertions except what the test starts on purpose.
  */

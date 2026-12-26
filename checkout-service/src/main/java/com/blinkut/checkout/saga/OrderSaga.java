@@ -25,8 +25,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * The checkout saga's state machine (ADR 0003, backlog item 6). Code by Claude in build mode
- * (2026-12-23, at Dhanvin's request); spec: {@code CheckoutSagaTest}.
+ * The checkout saga's state machine (ADR 0003). Spec: {@code CheckoutSagaTest}.
  *
  * <pre>
  * PAYMENT_PENDING ─success─▶ PAID ─ReservationConfirmed─▶ CONFIRMED

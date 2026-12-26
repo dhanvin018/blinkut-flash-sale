@@ -13,12 +13,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * TTL sweeper (ADR 0002 §5): gives the stock of expired HELD reservations back. Design by Dhanvin
- * (2026-12-22): bounded batches, SELECT and releases in ONE transaction so the row locks still mean
- * something, reuse {@link ReservationService#release}; code written by Claude in build mode.
+ * TTL sweeper (ADR 0002 §5): gives the stock of expired HELD reservations back.
+ * Bounded batches, SELECT and releases in ONE transaction so the row locks still mean
+ * something, reuse {@link ReservationService#release}.
  *
  * <p>The sweeper only reclaims stock; it is not what makes a hold expire. Readers check
- * {@code expires_at} themselves (lazy expiry: reserve's existing-hold path, and confirm() on Wed),
+ * {@code expires_at} themselves (lazy expiry: reserve's existing-hold path, and confirm()),
  * so how late the sweeper runs changes how long stock sits unavailable, never correctness.
  *
  * <p>Several instances can run this at once: {@code SKIP LOCKED} gives each one different rows, and

@@ -1,7 +1,7 @@
 # Checkout API: idempotent checkout, orders, payment webhook
 
-Implements ADR 0003 steps 1-2 (backlog items 3-4). Built by Claude in build mode, 2026-12-23.
-The saga's state transitions after PAYMENT_PENDING are Dhanvin's (item 6), through `PaymentEventHandler`.
+Implements ADR 0003 steps 1-2.
+State transitions after PAYMENT_PENDING belong to the saga (`checkout-saga.md`), reached through `PaymentEventHandler`.
 Decisions: DECISIONS #53-#60. Tests: `CheckoutApiTest` (11), `PaymentWebhookTest` (5), `SignatureVerifierTest` (5),
 `WebhookPayloadParserTest` (4), gateway `GatewayAuthTest` (+2), inventory `ReserveApiTest` (+1).
 
@@ -61,26 +61,10 @@ sequenceDiagram
 | Failure | Result |
 |---|---|
 | inventory down | 503, key released, client retries |
-| payment-mock down | order created (201), no `payment_id`; the saga's timeout job reconciles (item 6) |
+| payment-mock down | order created (201), no `payment_id`; a background job retries the create, then the timeout job reconciles (DECISIONS #82) |
 | crash after the key claim, before the order | key IN_PROGRESS → 409 until the 30 s lease expires, then retry works |
 | webhook for an order created in another environment | 404 |
-| saga not implemented yet | events stored with `processed_at IS NULL`; processed when the saga lands |
 
 ## 7. Mutation checks
 - No timestamp window → the 400-s replay is accepted → 2 tests fail.
 - Every request owns its key → 3 tests fail (replay, 422, concurrent).
-
-## 8. For Dhanvin's saga (item 6)
-- Implement `PaymentEventHandler.onPaymentEvent` and delete `NotYetImplementedSaga`. You're inside the webhook's
-  transaction: guarded `UPDATE orders ... WHERE status = 'PAYMENT_PENDING'`, outbox `OrderPaid` / `OrderFailed`,
-  `UPDATE payment_events SET processed_at = now()`.
-- A success for an order that is already EXPIRED → REFUNDING (ADR 0003). A failure for a PAID order → ignore.
-- The timeout job: orders with `payment_id IS NULL` never reached the provider: safe to expire. With a payment id and
-  a 404 from the provider: unknown, don't release (DECISIONS #52).
-
-## 9. Interview questions
-- Why two layers (key + unique reservation)? (Different clients, different keys, same reservation.)
-- Why is the key claim autocommitted and not part of the order transaction?
-- Why store 404/409 replies but release the key on 503?
-- Why `byte[]` for the webhook body? Why a constant-time compare? What does `t` prevent?
-- Why store the event and apply it in one transaction? (Inbox: a crash can't lose it, a duplicate can't apply it twice.)

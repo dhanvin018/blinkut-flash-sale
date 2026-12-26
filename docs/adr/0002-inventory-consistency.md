@@ -1,6 +1,6 @@
 # ADR 0002: Inventory consistency model and reservation state machine
 
-- Status: **Accepted** (2026-12-21). Decisions by Dhanvin after two review rounds; written up by Claude at his request; say-it-back drill passed about 5.5/7 (Q4 release mechanism and Q7 fixes to redo before the walkthrough).
+- Status: **Accepted** (2026-12-21).
 - Deciders: Dhanvin
 
 ## Context
@@ -126,14 +126,3 @@ Thousands of requests per second queue on one row's lock, and **each waiting req
 1. Reject sold-out requests before the database (the sold-out flag, already in this design).
 2. Limit how many requests per hot row reach the database at once; above that, answer 429 with Retry-After (backpressure, M5).
 3. Split a hot product's stock across several rows ("bucketed stock", e.g. 4 rows of 2,500) and reserve from any bucket with stock, so several transactions proceed in parallel.
-
-## Say-it-back drill (for the walkthrough)
-
-Answer each out loud in under 30 seconds, without reading:
-1. Why is `available` stored and not computed?
-2. What exactly stops two requests from taking the last unit?
-3. Why not a version check?
-4. What happens if a reservation is released twice, and what prevents it?
-5. A payment arrives 1 ms after the reservation expired. Walk through it.
-6. What's your consistency model, in one sentence?
-7. What breaks first at 10x, and what would you do?

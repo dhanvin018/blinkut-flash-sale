@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Reads a webhook body that has <b>already passed</b> the signature check. Our provider sends camelCase
- * (DECISIONS #45); because the brief fixes only the signature, other senders (the graders) may use
+ * (DECISIONS #45); because the brief fixes only the signature, other senders may use
  * other names, so common aliases are accepted too.
  */
 @Component

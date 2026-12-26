@@ -1,6 +1,6 @@
 package com.blinkut.checkout.order;
 
-/** ADR 0003 state machine. Transitions are the saga's (Dhanvin's) code; this only names the states. */
+/** ADR 0003 state machine. Transitions live in {@code OrderSaga}; this only names the states. */
 public enum OrderStatus {
     PAYMENT_PENDING,
     PAID,

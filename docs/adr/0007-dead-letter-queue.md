@@ -1,6 +1,6 @@
 # ADR 0007: Dead-letter topics and a replay tool (G2)
 
-Status: proposed (2026-12-25, Claude in build mode; accepted when Dhanvin approves the PR). Implements the stretch goal in ADR 0004 D7.
+Status: accepted (2026-12-25). Implements the stretch goal in ADR 0004 D7.
 
 ## Context
 

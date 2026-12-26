@@ -29,7 +29,7 @@ public class StockAdmin {
      * Sets the stock of one (store, product) to exactly {@code stock}. Any holds left from an earlier
      * run on the same item are cancelled WITHOUT returning their units: otherwise they would expire
      * later and add stock on top of the new seed (more units than seeded = an oversell by the
-     * grader's count).
+     * evaluators' count).
      *
      * <p>Order matters: stock first, then holds. Every reserve goes through the stock row's lock, so
      * once we own it, any earlier reserve has committed and its hold is visible to the second

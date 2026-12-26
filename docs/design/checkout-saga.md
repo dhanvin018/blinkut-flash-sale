@@ -1,7 +1,6 @@
 # Checkout saga: transitions, consumers, timers
 
-Implements ADR 0003 steps 2-5 (backlog items 6, 7, 9). Code by Claude in build mode, 2026-12-23, at
-Dhanvin's request ("continue building today's goals"). Read with `outbox-relay.md` (how events leave).
+Implements ADR 0003 steps 2-5. Read with `outbox-relay.md` (how events leave).
 
 ## 1. Problem
 
@@ -89,13 +88,3 @@ which keeps per-key order. A malformed event (bad JSON, missing field, bad UUID)
   provider calls), just wasteful.
 - **CONFIRMED lags PAID by two broker hops and two relay polls** (~0.3 s idle). `GET /api/orders/:id`
   shows PAID in between.
-
-## 7. Interview questions
-
-1. A success webhook and the timeout job hit the same order in the same millisecond. Walk through both
-   interleavings. (`webhookRacingTimeoutNeverLosesMoney`)
-2. Why cancel at the provider before expiring, and what if the cancel returns 409?
-3. The customer paid but inventory rejects. Why REFUNDING and not "re-reserve"?
-4. Why is the reply event written by the consumer and not by `confirm()`? (Same transaction either way;
-   the consumer knows the order id and owns the reply's shape.)
-5. What breaks if `processed_events` is written in a separate transaction from the effect?

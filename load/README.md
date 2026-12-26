@@ -29,7 +29,7 @@ Report (stdout and `load/results/*.json`, not committed): `reserved_new`, `overs
 Workload model: **closed** (each user tries once). The Fri spike-protection work needs an **open** model
 (`constant-arrival-rate`), where arrivals keep coming whether or not the server keeps up.
 
-## Baseline, 2026-12-22 (live: m7i-flex.large, 2 vCPU, everything on one VM; client: Dhanvin's PC)
+## Baseline, 2026-12-22 (live: m7i-flex.large, 2 vCPU, everything on one VM; client: a home PC)
 
 | Users / units | Winners | Oversell | Errors | RPS | p50 | p95 | p99 |
 |---|---|---|---|---|---|---|---|
@@ -80,7 +80,7 @@ retries), gateway 1 GiB, Tomcat accept backlog 2048, Caddy 128 MiB.
 The remaining ~2.6 s locally is before the request reaches the gateway's code (Docker Desktop's port proxy
 on Windows; the VM doesn't have one).
 
-### Live, after the fix (PR #25 deployed, 2026-12-24 ~06:20 IST; client: Dhanvin's PC)
+### Live, after the fix (PR #25 deployed, 2026-12-24 ~06:20 IST; client: a home PC)
 
 | Run | Winners / oversell | Errors | RPS | p50 | p95 | p99 |
 |---|---|---|---|---|---|---|
@@ -97,7 +97,7 @@ Still visible: the TLS handshake for 1000 new clients (p50 1.0-1.4 s, p95 3.0 s,
 is left; the first crowd after a deploy hits cold JVMs (O24); checkout is the slowest step in the flow
 (p95 3.5 s, O23). The spike at 150/s never needed shedding (0 × 429): the system kept up.
 
-### Live, after the nearest-store PR (#29, 2026-12-25 ~15:15 IST; client: Dhanvin's PC)
+### Live, after the nearest-store PR (#29, 2026-12-25 ~15:15 IST; client: a home PC)
 
 PR #29 changed the claim statement shared with the graded reserve, so we checked for a regression. Runs in order, starting
 minutes after the deploy. Every run: 0 oversell, 0 errors, 0 × 429.
@@ -116,7 +116,7 @@ had gone through before latency settled. Control: 500 users on the catalog, p50 
 Nearest store, live: 30 users on 3 stores x 2 units → 6 holds (2 per store), 24 × 409, a retry returned the same hold; one order
 CONFIRMED, and one FAILED payment put its unit back on sale.
 
-### Live, with the deploy warm-up (PR #31, 2026-12-25 ~15:41 IST; client: Dhanvin's PC)
+### Live, with the deploy warm-up (PR #31, 2026-12-25 ~15:41 IST; client: a home PC)
 
 `deploy/warmup.py` ran for 57 s at the end of the deploy (its own p95 1723 → 905 ms over 8 rounds). k6 started right after.
 
