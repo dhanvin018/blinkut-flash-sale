@@ -1,9 +1,8 @@
 # Reservation expiry: TTL sweeper and lazy expiry
 
-- Implements: ADR 0002 §5 (release), §6 (expiry vs late payment). Decisions: `docs/DECISIONS.md` #31–#38. Concepts: Notion Day 2 page §9.
+- Implements: ADR 0002 §5 (release), §6 (expiry vs late payment). Decisions: `docs/DECISIONS.md` #31–#38.
 - Code: `inventory-service/.../reservation/ReservationSweeper.java`, `JdbcReservationService.tryReserve`.
 - Spec: `ReservationSweeperTest` (4 tests), `ReservationConcurrencyTest` (release guarantees).
-- Design: Dhanvin (2026-12-22, after review). Code: Claude, build mode.
 
 ## 1. Problem
 
@@ -143,13 +142,3 @@ If the sweeper releases r1 at the same moment: one of the two guarded releases w
   2 of them on the table CHECK `reason_iff_released`, the database backstop).
 - Outbox event per release (`StockReleased`): Thu (ADR 0004).
 - Metric `inventory_sweeper_released_total` and backlog gauge (count of expired HELD): Sat (observability).
-
-## 10. Interview questions this answers
-
-- Why `SKIP LOCKED` if the release is already guarded? (Efficiency, not correctness: §4.)
-- What breaks if the SELECT and the releases are in different transactions? (The locks: §3.)
-- How do you run the sweeper on N instances? (SKIP LOCKED + guard; vs advisory lock / ShedLock / partitioning.)
-- Why can the sweeper run in parallel when the outbox relay can't? (Release order doesn't matter; event
-  order per key does: ADR 0004.)
-- What if the sweeper is down for 10 minutes? (Lazy expiry: §2, §6.)
-- How would you make it faster with 100k expired holds? (Set-based release with a grouped stock update; bigger batches; shorter interval.)

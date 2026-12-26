@@ -1,6 +1,6 @@
 # ADR 0001: Service boundaries and runtime layout
 
-- Status: **Accepted** (2026-12-21). Drafted by Claude; decisions D1 (data placement) and D2 (service-to-service trust) made by Dhanvin in review.
+- Status: **Accepted** (2026-12-21).
 - Deciders: Dhanvin
 
 ## Context
@@ -10,7 +10,7 @@ The brief asks for 3+ services and a broker: a catalog read service (CQRS + cach
 Constraints:
 - One developer, deadline Sun 2026-12-27 23:59, so every extra service costs build, deploy and debug time.
 - Deployment on one AWS VM (Free plan, probably about 8 GB of RAM), so every process must fit a memory budget.
-- The walkthrough will ask about the consistency model and what breaks first at 10x, so boundaries must follow data ownership, not convenience.
+- The consistency model and the behaviour at 10x load depend on where data lives, so boundaries must follow data ownership, not convenience.
 
 ## Decision
 
@@ -103,7 +103,7 @@ Stack: Java 21, Spring Boot 4.2, virtual threads on, Maven multi-module repo, on
 
 ## Consequences
 
-- Good: each walkthrough answer maps to one owner (stock → inventory, order state → checkout, views → catalog, identity → gateway).
+- Good: every question maps to one owner (stock → inventory, order state → checkout, views → catalog, identity → gateway).
 - Good: the reserve path has dedicated database resources; the catalog serves from its own read model and cache, so it stays up when inventory is slow (M5).
 - Cost: two Postgres instances plus about 6 JVMs on one VM. Mitigation: small Postgres buffers, `mem_limit` per container, virtual threads instead of large thread pools; measured after the first deploy (Tue). Revisit if the VM is capped at 8 GB.
   - **Measured 2026-12-21, idle after first deploy (m7i-flex.large, 7.6 GB):** 1.6 GB used, 5.9 GB available, swap unused. JVMs 120–205 MB each (limit 512 MB), Postgres 86 + 50 MB, Redpanda 161 MB, Redis 3 MB, Caddy 14 MB. Re-measure under the load test (Sat).

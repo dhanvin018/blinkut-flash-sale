@@ -1,6 +1,6 @@
 # ADR 0003: Checkout saga (orchestration) and idempotency
 
-- Status: **Accepted** (2026-12-21) with one open item (webhook payload format, see the end). Drafted by Claude; D3 (orchestration) and D4 (payment-mock behaviour, bounded retries) decided by Dhanvin.
+- Status: **Accepted** (2026-12-21).
 - Deciders: Dhanvin
 
 ## Context
@@ -70,7 +70,7 @@ All values are env vars, so the load test can shorten them.
 
 ## Alternatives considered
 
-- **Choreography** (each service reacts to the others' events, no orchestrator). Fewer central parts, but the order's state is spread across services and the compensation path is hard to see and explain. With one developer and a walkthrough, one visible state machine wins.
+- **Choreography** (each service reacts to the others' events, no orchestrator). Fewer central parts, but the order's state is spread across services and the compensation path is hard to see and explain. One visible state machine wins.
 - **Synchronous HTTP for confirm/release.** Simpler and faster to build, but a dual write (update order + call inventory) unless wrapped in retries; and inventory being down would block checkout. Kept only for the read-only "is this reservation HELD?" check.
 - **2PC / XA.** Not available across Postgres schemas, Redpanda and a third-party payment provider, and it blocks under failure. Rejected.
 
@@ -83,4 +83,4 @@ All values are env vars, so the load test can shorten them.
 ## Open item
 
 - **Resolved 2026-12-23:** the brief gives only the `X-Signature` scheme, no body. Our body is camelCase `{eventId, type: payment.succeeded|payment.failed, paymentId, orderId, amount}`; the parser also accepts the snake_case aliases below. A correctly signed webhook for an unknown order gets **404**. Bad or missing signature → 401, checked before the body is parsed (DECISIONS #45–#47).
-- ~~**Webhook payload format (Dhanvin investigating, 2026-12-21).**~~ The brief defines `X-Signature` but not the JSON body. The evaluators may send their own signed webhooks; if their field names differ from ours, we'd reject real payments. If the portal has an example, match it exactly. If not: accept common aliases (`order_id`/`orderId`, `status`/`type`, `event_id`/`id`), document our schema in OpenAPI, and log rejected bodies (not secrets) so a mismatch is visible.
+- ~~**Webhook payload format (raised 2026-12-21).**~~ The brief defines `X-Signature` but not the JSON body. The evaluators may send their own signed webhooks; if their field names differ from ours, we'd reject real payments. If the portal has an example, match it exactly. If not: accept common aliases (`order_id`/`orderId`, `status`/`type`, `event_id`/`id`), document our schema in OpenAPI, and log rejected bodies (not secrets) so a mismatch is visible.

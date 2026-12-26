@@ -23,8 +23,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * POST /api/checkout (ADR 0003 step 1). Plumbing by Claude (build mode, 2026-12-23); the saga's state
- * transitions after PAYMENT_PENDING are Dhanvin's (backlog item 6).
+ * POST /api/checkout (ADR 0003 step 1). State transitions after PAYMENT_PENDING
+ * belong to {@code OrderSaga}.
  *
  * <pre>
  * 1. claim the Idempotency-Key                         (own autocommit: visible to a retry at once)

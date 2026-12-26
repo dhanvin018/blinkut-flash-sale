@@ -20,8 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Inventory's side of the checkout saga (ADR 0003 step 3, backlog item 9). Code by Claude (build mode,
- * 2026-12-23, at Dhanvin's request).
+ * Inventory's side of the checkout saga (ADR 0003 step 3).
  *
  * <pre>
  * OrderPaid    → confirm()  → ReservationConfirmed | ReservationConfirmRejected (checkout refunds)

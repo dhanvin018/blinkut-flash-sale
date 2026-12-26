@@ -17,9 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Guarded reserve and release (ADR 0002 §2, §5, §7). Spec: {@code ReservationConcurrencyTest}.
  *
- * <p>{@code reserve}: steps designed by Dhanvin (claim-then-act), code written by Claude at his
- * request on 2026-12-22. {@code release}: steps designed by Dhanvin (guarded transition, idempotent
- * no-op), code written by Claude at his request.
+ * <p>{@code reserve} is claim-then-act: take the user's claim first, touch the hot stock row second.
+ * {@code release} is a guarded transition, and an idempotent no-op when there is nothing to release.
  *
  * <p>Transactions are programmatic ({@link TransactionTemplate}) rather than {@code @Transactional}:
  * the sold-out path returns a value instead of throwing, so it has to mark the transaction
@@ -150,7 +149,7 @@ public class JdbcReservationService implements ReservationService {
                 return null;
             }
             if (existing.get().expired()) {
-                // Lazy expiry (design by Dhanvin, 2026-12-22): the hold is past its TTL but the sweeper
+                // Lazy expiry (DECISIONS #36): the hold is past its TTL but the sweeper
                 // hasn't run yet. Handing it back would give the user a dead reservation (200), and the
                 // unique index would block a new one until the sweep. Release it here (guarded, joins
                 // this transaction, returns its stock) and let the caller claim again.
@@ -242,8 +241,7 @@ public class JdbcReservationService implements ReservationService {
     }
 
     /**
-     * Guarded HELD → CONFIRMED. Design: Dhanvin and Claude (drill review 2026-12-23); code by Claude in
-     * build mode. Spec: {@code ReservationConfirmTest}.
+     * Guarded HELD → CONFIRMED (DECISIONS #37, #41). Spec: {@code ReservationConfirmTest}.
      */
     @Override
     public ConfirmResult confirm(UUID reservationId) {

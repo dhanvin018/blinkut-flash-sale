@@ -22,7 +22,7 @@ SIGKILL (a crash, no graceful shutdown). It stays down for at least 10 s, then s
 - a late retry of every checkout returns the original order; no event became a dead letter;
 - browsing kept working throughout (except when the catalog itself is killed).
 
-## Results, 2026-12-25 (Dhanvin's PC, one run each)
+## Results, 2026-12-25 (a developer PC, one run each)
 
 | Killed | Waiting while it was down | After the restart | Settled after restart |
 |---|---|---|---|

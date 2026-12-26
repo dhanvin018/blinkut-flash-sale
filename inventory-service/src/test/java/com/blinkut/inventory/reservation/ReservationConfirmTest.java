@@ -62,7 +62,7 @@ class ReservationConfirmTest {
     }
 
     @Test
-    @DisplayName("expired but not yet swept (the 10:05:03 drill): Rejected EXPIRED; the sweep then puts the unit back")
+    @DisplayName("expired but not yet swept: Rejected EXPIRED; the sweep then puts the unit back")
     void expiredUnsweptHoldIsRejected() {
         String store = uniqueStore();
         stockAdmin.seed(store, "p1", 1);

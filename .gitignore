@@ -21,3 +21,6 @@ out/
 Thumbs.db
 ops-mcp/.venv/
 __pycache__/
+
+# Local notes
+*.local.md

@@ -1,11 +1,11 @@
 # ADR 0004: Broker, topics, outbox and consumers
 
-- Status: **Accepted** (2026-12-21). Drafted by Claude; D5 (JSON), D6 (polling relay) and D7 (replay now, DLQ as stretch) decided by Dhanvin.
+- Status: **Accepted** (2026-12-21).
 - Deciders: Dhanvin
 
 ## Context
 
-M4 requires an outbox (no dual writes), idempotent consumers, ordering per product, the read model updated within seconds, and replay from events. The walkthrough asks "why this broker?". Deployment is one VM with a tight memory budget.
+M4 requires an outbox (no dual writes), idempotent consumers, ordering per product, the read model updated within seconds, and replay from events. Deployment is one VM with a tight memory budget.
 
 ## Decision
 
@@ -18,7 +18,7 @@ M4 requires an outbox (no dual writes), idempotent consumers, ordering per produ
 | `inventory.events` | `storeId:productId` | inventory | catalog, checkout | Ordering per product per store (M4). One partition holds all events for one stock row. |
 | `order.events` | `orderId` | checkout | inventory, notification | All steps of one saga in order |
 
-6 partitions each, replication factor 1 (single node; stated as a limitation), retention 7 days so a consumer can be rebuilt from the topic (replay). **D5. Event format: JSON**, with a JSON Schema per event type in `docs/events/` and an `event_version` field. Compatibility rules (add optional fields only; never rename or remove; bump `event_version` for breaking changes) are enforced by review and a test that validates produced events against the schemas. Production answer for the walkthrough: Avro (or Protobuf) with Redpanda's built-in Schema Registry, so the BACKWARD compatibility check runs on every producer deploy instead of in review.
+6 partitions each, replication factor 1 (single node; stated as a limitation), retention 7 days so a consumer can be rebuilt from the topic (replay). **D5. Event format: JSON**, with a JSON Schema per event type in `docs/events/` and an `event_version` field. Compatibility rules (add optional fields only; never rename or remove; bump `event_version` for breaking changes) are enforced by review and a test that validates produced events against the schemas. In production: Avro (or Protobuf) with Redpanda's built-in Schema Registry, so the BACKWARD compatibility check runs on every producer deploy instead of in review.
 
 ### Every event carries
 
@@ -47,6 +47,6 @@ M4 requires an outbox (no dual writes), idempotent consumers, ordering per produ
 
 ## Consequences
 
-- Good: "why this broker" has a concrete answer: per-key ordering + replayable log + Kafka API, at a memory cost one VM can afford.
+- Good: the broker choice has a concrete basis: per-key ordering + replayable log + Kafka API, at a memory cost one VM can afford.
 - Cost: replication factor 1 means losing the VM loses unconsumed events after the last disk sync. Acceptable for the round; production would be 3 brokers, RF 3, `min.insync.replicas=2`.
 - Cost: the polling relay adds up to ~100 ms latency and DB load; measured in the load test.

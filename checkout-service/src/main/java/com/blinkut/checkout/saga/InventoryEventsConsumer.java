@@ -17,8 +17,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Checkout's side of ADR 0003 step 3 (backlog item 9): inventory's answer to OrderPaid. Code by Claude
- * (build mode, 2026-12-23). <b>Idempotent consumer</b>: dedupe row + order transition (+ its outbox
+ * Checkout's side of ADR 0003 step 3: inventory's answer to OrderPaid.
+ * <b>Idempotent consumer</b>: dedupe row + order transition (+ its outbox
  * event) in one transaction; a redelivery finds the row and does nothing.
  */
 @Component

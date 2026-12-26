@@ -1,7 +1,7 @@
 # Payment mock: a provider that misbehaves on purpose
 
 Implements ADR 0003 D4. Code: `payment-mock/`. Tests: `PaymentMockTest`, `PaymentMockFailureTest`,
-`WebhookSignerTest`, `PaymentMockRestartTest` (16). Decisions: DECISIONS #45-#52. Built by Claude (build mode, 2026-12-23).
+`WebhookSignerTest`, `PaymentMockRestartTest` (16). Decisions: DECISIONS #45-#52.
 
 ## 1. Problem
 The brief wants checkout to survive a real payment provider: webhooks that arrive late, fail, arrive twice
@@ -67,9 +67,3 @@ Signed success webhook (HMAC recomputed in the test, plus a known answer compute
 and 422; retry until 2xx (3 attempts, same body); give up after max attempts; refund idempotent; cancel after
 outcome → 409; validation; failed + duplicated webhook with one `eventId`; cancel before outcome → no webhook.
 `PaymentMockRestartTest`: refund after a restart, a PENDING payment settles after a restart, 20 creates at once → one payment.
-
-## 9. Interview questions
-- Why must the receiver verify the raw bytes? (Re-serialising changes whitespace/order → different HMAC.)
-- Why is `t` inside the signature? (Replay protection: a captured request can't get a fresh timestamp.)
-- The provider gave up retrying but charged the customer. What saves you? (Reconciliation.)
-- Why is create keyed by the order id? (A retried checkout must never create a second charge.)

@@ -1,6 +1,6 @@
 # ADR 0005: Spike protection (M5)
 
-Status: accepted (2026-12-24, Claude in build mode, DECISIONS #94; Dhanvin reviews in Notion)
+Status: accepted (2026-12-24)
 
 ## Context
 
@@ -61,7 +61,7 @@ Plus:
 
 ## Consequences
 
-- During a spike some users get 429 while stock remains; they retry after `Retry-After`. The grader's
+- During a spike some users get 429 while stock remains; they retry after `Retry-After`. The evaluators'
   test only counts oversell, which stays 0.
 - All limits are per instance (O18). Scaling out needs Redis for the bucket and the flags.
 - New metrics: `reserve.outcome{result}`, `reserve.shed{reason}`, `reserve.waiting`, `gateway.rate_limited{route}`.

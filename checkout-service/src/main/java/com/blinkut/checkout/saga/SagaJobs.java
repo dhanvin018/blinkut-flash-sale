@@ -22,7 +22,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The saga's timers (ADR 0003 steps 2, 4, 5). Code by Claude (build mode, 2026-12-23). HTTP calls to the
+ * The saga's timers (ADR 0003 steps 2, 4, 5). HTTP calls to the
  * provider happen <b>outside</b> any transaction (no row lock held over the network); each decision is
  * then applied in its own short transaction through the guarded transitions, so a webhook racing a job
  * is safe: whoever commits first wins, the other changes nothing.

@@ -64,7 +64,7 @@ relay at t=2.5 sees only id 11
 | Business transaction rolls back | Its outbox row never existed | `rolledBackEventDoesNotExist` |
 | Broker down / rejects a send | Batch rolls back in ≤ 15 s; retried every 100 ms; `outbox.oldest.unpublished.age` grows | `failedSendRollsBack` |
 | Two relay instances | One gets the lock, the other returns 0 | `concurrentRelaysPublishOnce` (without the lock: 1000 messages for 250 events) |
-| Relay crashes after acks, before COMMIT | Batch re-sent: duplicates, same `event_id` | (by construction; consumers' dedupe, backlog item 9) |
+| Relay crashes after acks, before COMMIT | Batch re-sent: duplicates, same `event_id` | (by construction; consumers' dedupe) |
 | Poison row (e.g. > 1 MB payload) | Blocks its service's outbox until removed | O6 |
 
 ## 6. What each message looks like
@@ -79,11 +79,3 @@ relay at t=2.5 sees only id 11
 - Inventory appends its stock events too (DECISIONS #89).
 - JSON Schemas in `docs/events/`, with contract tests on produced and consumed events (#93).
 - `correlation_id` on every event (#100).
-
-## 8. Interview questions
-
-1. Why not just send to Kafka after the commit? *(The dual write: what does a crash in between lose?)*
-2. Your relay crashed after Kafka acked but before the UPDATE. What happens next, and who handles it?
-3. Why one relay and not ten with `SKIP LOCKED`? What would break, and for which consumer?
-4. Ids commit out of order. Why doesn't that reorder one order's events?
-5. CDC (Debezium) vs polling: what do you gain and what do you pay on one 8 GB VM?
