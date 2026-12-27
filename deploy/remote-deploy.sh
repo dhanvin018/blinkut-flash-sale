@@ -8,6 +8,7 @@ cd /opt/blinkut
 
 aws ssm get-parameter --name /blinkut/env --with-decryption --query Parameter.Value --output text > .env
 echo "TAG=${TAG}" >> .env
+echo "CADDYFILE_SHA=$(sha256sum deploy/Caddyfile | cut -d' ' -f1)" >> .env
 chmod 600 .env
 
 aws ssm get-parameter --name /blinkut/ghcr-token --with-decryption --query Parameter.Value --output text \

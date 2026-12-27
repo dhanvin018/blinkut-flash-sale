@@ -10,6 +10,37 @@
 	handle /actuator/* {
 		respond 404
 	}
+	# A person opening the bare link sees what this is instead of a 401. Only GET/HEAD on exactly "/";
+	# every API path still goes to the gateway. DECISIONS #130.
+	@home {
+		method GET HEAD
+		path /
+	}
+	handle @home {
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html>
+			<html lang="en">
+			<head>
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<title>Blinkut Flash Sale API</title>
+			</head>
+			<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.6">
+			<h1>Blinkut Flash Sale</h1>
+			<p>This is a backend API, so there is no user interface. It sells a limited number of units to a large
+			crowd without ever selling one that does not exist.</p>
+			<ul>
+			<li><a href="/actuator/health">Health check</a></li>
+			<li><a href="/api/stores/demo/products">Sample data: products in the demo store</a></li>
+			<li><a href="https://github.com/dhanvin018/blinkut-flash-sale">Source code and README</a></li>
+			<li><a href="https://github.com/dhanvin018/blinkut-flash-sale/blob/main/docs/api/openapi.yaml">API specification (OpenAPI)</a></li>
+			</ul>
+			<p>Reserving and ordering need a bearer token. The README shows how to get one and try a sale.</p>
+			</body>
+			</html>
+			HTML 200
+	}
 	handle {
 		reverse_proxy gateway:8080
 	}
