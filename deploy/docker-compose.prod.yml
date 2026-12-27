@@ -9,6 +9,10 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS missing}
+    # Compose recreates a container only when its config changes, not when a mounted file does. The hash
+    # (set by remote-deploy.sh) makes a changed Caddyfile count, so it can't be deployed but not served.
+    labels:
+      blinkut.caddyfile-sha: ${CADDYFILE_SHA:-unset}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
