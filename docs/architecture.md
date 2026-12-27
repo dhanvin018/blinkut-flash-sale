@@ -1,7 +1,8 @@
 # Architecture
 
 The decisions behind every box are in `docs/adr/` (0001 boundaries, 0002 inventory consistency, 0003
-checkout saga, 0004 broker and events, 0005 spike protection) and `docs/DECISIONS.md`.
+checkout saga, 0004 broker and events, 0005 spike protection, 0006 nearest store, 0007 dead letters) and
+`docs/DECISIONS.md`.
 
 ## Services and data
 
@@ -9,7 +10,6 @@ checkout saga, 0004 broker and events, 0005 spike protection) and `docs/DECISION
 flowchart LR
   subgraph Internet
     C[Client / k6]
-    PAYX[payment-mock webhooks]
   end
   subgraph VM["EC2 VM (ap-south-1), docker compose"]
     CADDY[Caddy :443<br/>TLS, only public port]
@@ -19,24 +19,25 @@ flowchart LR
     CAT[catalog :8081<br/>stock read model<br/>event-evicted cache]
     PAY[payment-mock :8084]
     NOTIF[notification-worker :8085]
-    BUS[(Redpanda<br/>stock.events · order.events · inventory.events)]
+    BUS[(Redpanda<br/>order.events · inventory.events)]
     PGI[(pg-inventory<br/>stock, reservations, outbox)]
-    PGM[(pg-main<br/>checkout · catalog · notification schemas)]
+    PGM[(pg-main<br/>checkout · catalog · notification · payment schemas)]
     OBS[Prometheus · Loki · Alloy · Grafana<br/>loopback only, SSM port forward]
   end
   C --> CADDY --> GW
   GW --> INV & CHK & CAT
   CHK -->|create / status / cancel / refund| PAY
-  PAY -.->|signed webhook via Caddy| CADDY
+  PAY -.->|signed webhook, internal network| CHK
   INV --- PGI
   CHK --- PGM
   CAT --- PGM
   NOTIF --- PGM
+  PAY --- PGM
   INV -->|outbox relay| BUS
   CHK -->|outbox relay| BUS
   BUS -->|order.events| INV
   BUS -->|inventory.events| CHK
-  BUS -->|stock.events| CAT
+  BUS -->|inventory.events| CAT
   BUS -->|order.events| NOTIF
 ```
 
@@ -45,6 +46,11 @@ flowchart LR
   ownership on every object (query by id **and** user, 404 otherwise).
 - **No service reads another's tables.** State crosses boundaries only as HTTP calls (sync, read-only or
   idempotent) or events (async, through the outbox).
+- **The payment mock calls checkout directly** on the internal network. The same endpoint is also public
+  through the gateway, for an external provider; either way the HMAC signature is what authenticates it.
+- **Caches and limits are in process memory** (catalog cache, rate limiter, sold-out hint, waiting room),
+  because each service runs as one instance. Redis is deployed but holds no data yet; it is where this state
+  moves when a service scales out (OPTIMIZATIONS O16, O18).
 
 ## The golden path: one order
 
@@ -70,8 +76,7 @@ sequenceDiagram
   K->>K: claim key, insert order PAYMENT_PENDING, store reply
   K->>P: create payment (keyed by order id)
   K-->>U: 201 {id, status: PAYMENT_PENDING}
-  P--)G: webhook (1-8 s later, signed)
-  G->>K: POST /api/payments/webhook
+  P--)K: POST /api/payments/webhook (1-8 s later, signed)
   K->>K: verify HMAC, store event once, PAYMENT_PENDING → PAID, outbox OrderPaid (one tx)
   K--)B: OrderPaid
   B--)I: confirm hold (guarded HELD → CONFIRMED, not expired), outbox ReservationConfirmed

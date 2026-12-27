@@ -110,3 +110,12 @@ Stack: Java 21, Spring Boot 4.2, virtual threads on, Maven multi-module repo, on
 - Cost: cross-service flows are eventually consistent (catalog lags inventory by about a second). Allowed by M4.
 - Cost: service security depends on network isolation; one wrongly published port breaks D2. The compose file publishes only Caddy on the VM, and this is checked in the deploy step.
 - Risk: the gateway is a single entry point and a 10x bottleneck; it's stateless, so it scales out behind Caddy if needed.
+
+## As built (2026-12-27)
+
+The boundaries and data ownership above are unchanged. These details differ from the plan:
+
+- **Redis holds no data.** The catalog cache (DECISIONS #91) and the gateway's rate limiter (#96) are in process memory, because each service runs as one instance. Redis is deployed and is where this state moves when a service scales out (OPTIMIZATIONS O16, O18). User tokens are self-contained JWTs.
+- **The waiting room and the sold-out hint live in inventory**, not the gateway (ADR 0005).
+- **payment-mock calls checkout directly** on the internal network. The webhook route through the gateway also exists, for an external provider.
+- **payment-mock keeps its payments in `pg-main`**, in its own schema with its own role (#119).

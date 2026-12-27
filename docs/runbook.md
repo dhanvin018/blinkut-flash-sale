@@ -69,7 +69,7 @@ inventory, checkout and notification-worker show up together.
 |---|---|---|
 | Many 5xx at the gateway | Grafana 5xx by route; `explain_spike` | Upstream down or slow (look at `up` and the service's p95). Cold JVM after a deploy (O24). |
 | Many 429 | `reserve.shed{reason}`, `gateway.rate_limited` | Working as designed under a spike (ADR 0005). Tune `inventory.admission.*` (per-item 2, global 8, max-waiting-per-item 400, max-wait 2 s) only after measuring. |
-| Orders stuck in PAYMENT_PENDING | `saga.oldest.age{status="PAYMENT_PENDING"}` | payment-mock down or webhooks not arriving (check Caddy → gateway route). The 2-min timeout + reconcile resolve them. |
+| Orders stuck in PAYMENT_PENDING | `saga.oldest.age{status="PAYMENT_PENDING"}` | payment-mock down or webhooks not arriving (payment-mock calls checkout directly, so check both containers and their logs; for an external provider, check the Caddy → gateway route). The 2-min timeout + reconcile resolve them. |
 | Orders stuck in PAID | `saga.oldest.age{status="PAID"}`, `saga.paid.resent` | inventory consumer behind or down; the PAID timer re-sends OrderPaid every minute. |
 | Orders stuck in REFUNDING, `refund not possible yet ... NOT_FOUND` | `deploy/restore-lost-payments.sh` (shows only) | The provider lost the payment (before DECISIONS #119, on every deploy). Checkout has the success on record: run again with `--apply`; the refund job then finishes. |
 | Catalog shows old stock | `catalog.event.lag`, `outbox.oldest.unpublished.age` | Relay or broker behind. If the copy is wrong, replay it (7). |
