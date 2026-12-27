@@ -16,7 +16,7 @@ flowchart LR
   GW --> CHK[checkout<br/>orders + saga]
   GW --> CAT[catalog<br/>read model]
   CHK --> PAY[payment-mock]
-  PAY -. signed webhook .-> GW
+  PAY -. signed webhook .-> CHK
   INV & CHK -- outbox --> BUS[(Redpanda)]
   BUS --> INV & CHK & CAT & NOTIF[notification-worker]
 ```
@@ -126,8 +126,9 @@ consistent. The test also found the real bottleneck (the gateway's connections, 
 | `deploy/`, `.github/workflows/` | Production compose, Caddy, deploy via GitHub OIDC → AWS SSM (no SSH) |
 | `docs/` | ADRs, design docs, decisions, optimizations, API, events, runbook |
 
-Stack: Java 21, Spring Boot 4.2 (virtual threads), Postgres 16, Redpanda, Redis, Docker Compose, Caddy,
-GitHub Actions, one AWS EC2 VM (ap-south-1).
+Stack: Java 21, Spring Boot 4.2 (virtual threads), Postgres 16, Redpanda, Docker Compose, Caddy, GitHub
+Actions, one AWS EC2 VM (ap-south-1). Redis is deployed for scaling out later; today caches and limits are in
+process memory (OPTIMIZATIONS O16, O18).
 
 Built with AI assistance (Claude Code). Design decisions and their trade-offs are recorded in
 [`docs/adr/`](docs/adr/) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
